@@ -32,8 +32,6 @@ for (const c of used) {
 
 fs.mkdirSync('docs', { recursive: true });
 fs.writeFileSync('docs/data.json', JSON.stringify({ ahsp, pages: pg, logo: fs.readFileSync('data/logo_gresik.jpeg').toString('base64') }));
-fs.copyFileSync('web/index.html', 'docs/index.html');
-fs.copyFileSync('web/style.css', 'docs/style.css');
 
 const common = {
   bundle: true,
@@ -52,6 +50,14 @@ esbuild.buildSync(
   ),
 );
 
+// versi (hash isi) dipasang pada alamat file agar cache browser tidak menahan versi lama
+const crypto = require('crypto');
+const h = crypto.createHash('sha1');
+for (const f of ['docs/app.js', 'docs/engine.js', 'docs/data.json', 'web/style.css', 'web/index.html']) h.update(fs.readFileSync(f));
+const VER = h.digest('hex').slice(0, 8);
+fs.writeFileSync('docs/index.html', fs.readFileSync('web/index.html', 'utf8').replace(/__VER__/g, VER));
+fs.copyFileSync('web/style.css', 'docs/style.css');
+console.log('versi', VER);
 const kb = f => (fs.statSync(f).size / 1e3).toFixed(0) + ' KB';
 console.log(
   'docs siap:',

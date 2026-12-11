@@ -11,7 +11,7 @@ const { createCanvas } = require('@napi-rs/canvas');
 require('./test_font.js');
 
 const [, , jenis = 'cor', out = path.join(os.tmpdir(), 'web_out.xlsx'), isiHarga] = process.argv;
-const html = fs.readFileSync(path.join(__dirname, 'docs/index.html'), 'utf8').replace('<script src="app.js" defer></script>', '');
+const html = fs.readFileSync(path.join(__dirname, 'docs/index.html'), 'utf8').replace(/<script src="app\.js[^>]*><\/script>/, '');
 const vc = new VirtualConsole();
 vc.sendTo(console);
 const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/', virtualConsole: vc });
@@ -84,6 +84,42 @@ const fire = (e, t) => e.dispatchEvent(new w.Event(t, { bubbles: true }));
     });
     await sleep(800);
   }
+  console.log(
+    'kelompok:',
+    [...D.querySelectorAll('#formInput fieldset')]
+      .map(
+        f =>
+          (f.hidden ? '(sembunyi) ' : '') +
+          f.querySelector('legend').textContent.trim() +
+          '[' +
+          [...f.querySelectorAll('[data-fk]')].filter(x => !x.hidden).length +
+          '/' +
+          f.querySelectorAll('[data-fk]').length +
+          ']',
+      )
+      .join(' | '),
+  );
+  if (process.env.TOGGLE) {
+    // semua pilihan Ya/Tidak ke "Tidak": isian lanjutan harus tersembunyi, ringkasan tetap jalan
+    D.querySelectorAll('#formInput select').forEach(e => {
+      if ([...e.options].some(o => o.value === 'Tidak')) {
+        e.value = 'Tidak';
+        fire(e, 'change');
+      }
+    });
+    await sleep(800);
+    console.log(
+      'setelah semua Tidak:',
+      [...D.querySelectorAll('#formInput fieldset')]
+        .map(f =>
+          f.hidden
+            ? '(sembunyi)'
+            : f.querySelector('legend').textContent.trim() + '[' + [...f.querySelectorAll('[data-fk]')].filter(x => !x.hidden).length + ']',
+        )
+        .join(' | '),
+    );
+    console.log('status ringkasan:', D.getElementById('ringStatus').textContent || 'ok', '|', D.getElementById('barTotal').textContent);
+  }
   const ring = D.getElementById('ringkasan');
   console.log('cek:', [...ring.querySelectorAll('.cek li')].map(li => li.textContent.trim()).join(' | '));
   console.log(
@@ -93,6 +129,7 @@ const fire = (e, t) => e.dispatchEvent(new w.Event(t, { bubbles: true }));
   );
   const pr = [...ring.querySelectorAll('p')].map(p => p.textContent).join(' ');
   if (pr) console.log('catatan:', pr);
+  console.log('bilah:', D.getElementById('barTotal').textContent, '|', D.getElementById('barHarga').textContent);
   D.getElementById('btnBuat').click();
   await wait(() => /Selesai|Gagal/.test(D.getElementById('status').textContent));
   console.log('status:', D.getElementById('status').textContent);

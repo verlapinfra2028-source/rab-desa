@@ -31,3 +31,39 @@ button.primary{width:100%;padding:13px;border:0;border-radius:10px;background:va
 .tot{display:grid;grid-template-columns:1fr auto;gap:4px 16px;margin:0;font-size:.9rem}.tot dt{color:var(--muted)}.tot dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}.tot .strong{font-weight:700;font-size:1.05rem}
 .warn{color:var(--bad);font-weight:600;font-size:.88rem}.okmsg{color:var(--ok);font-weight:600;font-size:.88rem}
 footer{text-align:center;font-size:.75rem;color:var(--muted);padding:14px}
+
+/* ---- kelompok isian ---- */
+[hidden]{display:none!important}
+fieldset.grp{border:1px solid var(--line);border-radius:10px;margin:0 0 12px;padding:4px 12px 12px;background:#fbfdff;min-width:0}
+fieldset.grp legend{font-weight:700;font-size:.92rem;color:var(--pri);padding:0 6px;display:flex;align-items:center;gap:6px}
+#formInput{counter-reset:g}
+fieldset.grp:not([hidden]) legend::before{counter-increment:g;content:counter(g);display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--pri);color:#fff;font-size:.75rem;align-items:center;justify-content:center}
+#formInput .grid{margin-top:6px}
+.read.warnr{color:var(--amb);background:var(--ambbg);border-radius:6px;padding:4px 8px;font-weight:600}
+.hint.strong{font-weight:600;color:var(--pri)}
+.tbl td.sem{color:var(--muted)}
+/* ---- bilah bawah ---- */
+body{padding-bottom:84px}
+#bar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:2px solid var(--pri);box-shadow:0 -4px 14px rgba(0,0,0,.12)}
+#bar .barinfo{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+#bar #barTotal{font-size:1.05rem;font-variant-numeric:tabular-nums;color:var(--ink)}
+#bar #barHarga{font-size:.78rem;color:var(--muted)}
+#bar .prog{display:block;height:5px;border-radius:3px;background:var(--line);overflow:hidden;max-width:320px}
+#bar .prog i{display:block;height:100%;width:0;background:var(--pri);transition:width .25s}
+#bar.done .prog i{background:var(--ok)}
+#bar button.primary{width:auto;padding:11px 18px;font-size:.95rem;white-space:nowrap;flex:none}
+@media(min-width:960px){#bar{padding-left:calc(50% - 450px);padding-right:calc(50% - 450px)}}
+@media(min-width:480px){fieldset.grp>.grid{grid-template-columns:1fr 1fr}}
+/* tabel harga di HP: satu baris per komponen, tanpa menggeser ke samping */
+@media(max-width:600px){
+  .harga thead{display:none}
+  .harga,.harga tbody{display:block}
+  .harga tr{display:grid;grid-template-columns:1fr auto auto;grid-template-areas:"nama kebutuhan sat" "harga harga ppn";gap:4px 8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+  .harga tr.grp{display:block;padding:0;border:0}
+  .harga tr.grp th{display:block;width:100%}
+  .harga td{border:0;padding:0}
+  .harga .cn{grid-area:nama}.harga .ck{grid-area:kebutuhan;font-variant-numeric:tabular-nums}.harga .cs{grid-area:sat;text-align:left;color:var(--muted)}
+  .harga .ch{grid-area:harga}.harga .ch input{width:100%;min-width:0}
+  .harga .cp{grid-area:ppn;display:flex;gap:6px;align-items:center;font-size:.8rem;color:var(--muted)}
+  .harga .cp::before{content:"PPN"}
+}

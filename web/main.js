@@ -2,6 +2,7 @@
 // Halaman web Aplikasi RAB Desa.
 // Bundel ini kecil (formulir + spesifikasi). Mesin Excel (docs/engine.js) dimuat belakangan.
 
+const { groupsFor } = require('../src/layout.js');
 const SPECS = {
   drainase: require('../src/specs/drainase.js'),
   uditch: require('../src/specs/uditch.js'),
@@ -94,9 +95,9 @@ function parseNum(s) {
 }
 // harga: titik selalu pemisah ribuan
 function parseRupiah(s) {
-  const t = String(s == null ? '' : s)
-    .replace(/[^\d,]/g, '')
-    .replace(',', '.');
+  const raw = String(s == null ? '' : s).replace(/Rp|\s/gi, '');
+  if (/^\d+\.\d{1,2}$/.test(raw)) return parseFloat(raw); // 12.5 = dua belas koma lima; 1.250 = seribu dua ratus lima puluh
+  const t = raw.replace(/[^\d,]/g, '').replace(',', '.');
   return t === '' ? NaN : parseFloat(t);
 }
 const fmt = (n, d = 0) =>
@@ -129,39 +130,72 @@ function field(id, labelText, control, hintText, full) {
   }
   return el('div', { className: 'field' + (full ? ' full' : '') }, kids);
 }
+function makeField(i, saved) {
+  const unit = i.unit && i.unit !== '%' ? ' (' + i.unit + ')' : i.unit === '%' ? ' (angka desimal, 0,003 = 0,3%)' : '';
+  const o = optsOf(i);
+  let c;
+  if (o) {
+    c = el('select');
+    o.forEach(t => c.append(el('option', { value: t, textContent: t })));
+    c.value = String(saved[i.k] !== undefined ? saved[i.k] : i.v);
+  } else {
+    c = el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off' });
+    if (i.f) {
+      c.placeholder = 'otomatis';
+      c.value = saved[i.k] || '';
+    } else c.value = saved[i.k] !== undefined ? saved[i.k] : typeof i.v === 'number' ? String(i.v).replace('.', ',') : i.v;
+  }
+  c.dataset.k = i.k;
+  const f = field('in_' + i.k, i.label + unit + (i.f ? ' - otomatis' : ''), c, i.note);
+  f.dataset.fk = i.k;
+  if (!o) {
+    const rd = el('p', { className: 'read', id: 'in_' + i.k + '_r' });
+    f.append(rd);
+    c.addEventListener('input', () => {
+      showRead(c, rd, i);
+      applyVis(CUR_LAYOUT);
+      schedule();
+    });
+    showRead(c, rd, i);
+  } else
+    c.addEventListener('change', () => {
+      applyVis(CUR_LAYOUT);
+      schedule();
+    });
+  return f;
+}
+let CUR_LAYOUT = null;
+// tampilkan atau sembunyikan isian sesuai sakelarnya; kelompok yang kosong ikut disembunyikan
+function applyVis(L) {
+  if (!L) return;
+  const g = k => {
+    const e = document.querySelector('#formInput [data-k="' + k + '"]');
+    return e ? e.value.trim() : '';
+  };
+  document.querySelectorAll('#formInput [data-fk]').forEach(f => {
+    const rule = L.vis[f.dataset.fk];
+    f.hidden = rule ? !rule(g) : false;
+  });
+  document.querySelectorAll('#formInput fieldset').forEach(fs => {
+    fs.hidden = ![...fs.querySelectorAll('[data-fk]')].some(f => !f.hidden);
+  });
+}
 function renderInputs(kind) {
   const spec = getSpec(kind);
   const saved = store.get('rab_' + kind, {});
   const box = $('formInput');
   box.innerHTML = '';
-  spec.inputs.forEach(i => {
-    const unit = i.unit && i.unit !== '%' ? ' (' + i.unit + ')' : i.unit === '%' ? ' (angka desimal, 0,003 = 0,3%)' : '';
-    const o = optsOf(i);
-    let c;
-    if (o) {
-      c = el('select');
-      o.forEach(t => c.append(el('option', { value: t, textContent: t })));
-      c.value = String(saved[i.k] !== undefined ? saved[i.k] : i.v);
-    } else {
-      c = el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off' });
-      if (i.f) {
-        c.placeholder = 'otomatis';
-        c.value = saved[i.k] || '';
-      } else c.value = saved[i.k] !== undefined ? saved[i.k] : typeof i.v === 'number' ? String(i.v).replace('.', ',') : i.v;
-    }
-    c.dataset.k = i.k;
-    const f = field('in_' + i.k, i.label + unit, c, i.note);
-    if (!o) {
-      const rd = el('p', { className: 'read', id: 'in_' + i.k + '_r' });
-      f.append(rd);
-      c.addEventListener('input', () => {
-        showRead(c, rd, i);
-        schedule();
-      });
-      showRead(c, rd, i);
-    } else c.addEventListener('change', () => schedule());
-    box.append(f);
+  const byKey = Object.fromEntries(spec.inputs.map(i => [i.k, i]));
+  const L = groupsFor(kind, spec.inputs);
+  CUR_LAYOUT = L;
+  L.groups.forEach(gr => {
+    const fs = el('fieldset', { className: 'grp' }, [el('legend', {}, gr.t)]);
+    const grid = el('div', { className: 'grid' });
+    gr.keys.forEach(k => grid.append(makeField(byKey[k], saved)));
+    fs.append(grid);
+    box.append(fs);
   });
+  applyVis(L);
 }
 function showRead(c, rd, i) {
   const v = c.value.trim();
@@ -178,6 +212,19 @@ function showRead(c, rd, i) {
   }
   // titik bisa berarti ribuan atau desimal: tampilkan cara aplikasi membacanya
   if (v.includes('.')) rd.textContent = 'Terbaca: ' + fmtMax(n, 6) + (i.unit && i.unit !== '%' ? ' ' + i.unit : '');
+  // nilai jauh di atas bawaan biasanya salah ketik (1.500 dimaksud 1,5), jadi beri peringatan lembut
+  if (typeof i.v === 'number' && i.v > 0 && n > i.v * 50 && n >= 100) {
+    rd.className = 'read warnr';
+    rd.textContent =
+      'Terbaca ' +
+      fmtMax(n, 6) +
+      (i.unit && i.unit !== '%' ? ' ' + i.unit : '') +
+      ', jauh di atas biasanya (' +
+      fmtMax(i.v, 6) +
+      '). Maksud Anda ' +
+      fmtMax(n / 1000, 6) +
+      '? Tulis dengan koma, misalnya 1,5.';
+  }
 }
 function renderData(kind) {
   const saved = store.get('rab_data', {});
@@ -340,7 +387,7 @@ function hargaRow(h) {
   inp.addEventListener('blur', () => {
     if (HARGA[h.sk] != null) inp.value = fmt(HARGA[h.sk], HARGA[h.sk] % 1 ? 2 : 0);
   });
-  let ppnCell = el('td', { className: 'c' }, '-');
+  let ppnCell = el('td', { className: 'c cp' }, '-');
   if (h.ppnDef) {
     const cb = el('input', { type: 'checkbox' });
     cb.checked = (PPN[h.sk] || h.ppnDef) === 'Ya';
@@ -352,14 +399,14 @@ function hargaRow(h) {
       store.set('rab_ppn', PPN);
       schedule(false);
     });
-    ppnCell = el('td', { className: 'c' }, cb);
+    ppnCell = el('td', { className: 'c cp' }, cb);
   }
   const lab = el('label', { htmlFor: id, textContent: h.disp });
   return el('tr', { className: HARGA[h.sk] == null ? 'kosong' : '' }, [
-    el('td', {}, lab),
-    el('td', { className: 'c', textContent: h.sat }),
-    el('td', { className: 'n', textContent: fmtMax(h.need, 3) }),
-    el('td', {}, inp),
+    el('td', { className: 'cn' }, lab),
+    el('td', { className: 'c cs', textContent: h.sat }),
+    el('td', { className: 'n ck', textContent: fmtMax(h.need, 3) }),
+    el('td', { className: 'ch' }, inp),
     ppnCell,
   ]);
 }
@@ -392,7 +439,7 @@ function renderRingkasan(P) {
         el('td', { textContent: it.nm }),
         el('td', { className: 'n', textContent: fmtMax(vol, 3) }),
         el('td', { className: 'c', textContent: it.sat }),
-        el('td', { className: 'n', textContent: lengkap ? fmt(j, 0) : '-' }),
+        el('td', { className: 'n' + (lengkap ? '' : ' sem'), textContent: typeof j === 'number' ? fmt(j, 0) : '-' }),
       ]),
     );
   }
@@ -410,17 +457,21 @@ function renderRingkasan(P) {
   ]);
   box.append(el('h3', { textContent: 'Volume pekerjaan' }), el('div', { className: 'scroll' }, tbl));
   // total
-  box.append(el('h3', { textContent: 'Perkiraan biaya' }));
-  if (!lengkap) {
-    box.append(
-      el('p', { className: 'warn', textContent: kosong + ' harga satuan belum diisi. Isi di bagian 4 agar total biaya dapat dihitung.' }),
-    );
-    return;
-  }
   const g = a => {
     const v = ev.get(a);
     return typeof v === 'number' ? v : NaN;
   };
+  box.append(el('h3', { textContent: lengkap ? 'Perkiraan biaya' : 'Perkiraan biaya (sementara)' }));
+  if (!lengkap) {
+    box.append(
+      el('p', {
+        className: 'warn',
+        textContent:
+          kosong +
+          ' harga satuan belum diisi dan dihitung Rp 0, jadi angka di bawah masih lebih rendah dari sebenarnya. Isi harga di bagian 4.',
+      }),
+    );
+  }
   const dl = el('dl', { className: 'tot' });
   const add = (k, v, strong) => {
     dl.append(el('dt', { textContent: k }), el('dd', { className: strong ? 'strong' : '', textContent: rp(v) }));
@@ -429,11 +480,11 @@ function renderRingkasan(P) {
   add('di dalamnya PPN', g(M.ppn));
   add('K3', g(M.k3));
   add('Jumlah biaya', g(M.biaya));
-  add('Dibulatkan', g(M.total), true);
+  add(lengkap ? 'Dibulatkan' : 'Dibulatkan (sementara)', g(M.total), true);
   box.append(dl);
   const pagu = parseRupiah(P.data[PAGU]);
   const tot = g(M.total);
-  if (pagu > 0 && isFinite(tot)) {
+  if (lengkap && pagu > 0 && isFinite(tot)) {
     const sisa = pagu - tot;
     box.append(
       el('p', {
@@ -443,6 +494,18 @@ function renderRingkasan(P) {
       }),
     );
   }
+  const perlu = P.rows.filter(h => h.need > 0).length + 1;
+  updateBar(perlu - kosong, perlu, tot, lengkap);
+}
+// bilah di bawah layar: kemajuan pengisian harga dan total, supaya hasil mengetik harga langsung terlihat
+function updateBar(isi, perlu, total, lengkap) {
+  $('barHarga').textContent = 'Harga terisi ' + isi + ' dari ' + perlu;
+  $('barFill').style.width = Math.round((100 * isi) / perlu) + '%';
+  $('barTotal').textContent = isFinite(total) ? (lengkap ? 'Total ' : 'Sementara ') + rp(total) : 'Total -';
+  $('hargaCount').textContent = lengkap
+    ? 'Semua harga sudah terisi.'
+    : isi + ' dari ' + perlu + ' harga sudah terisi. Harga kosong dihitung Rp 0 pada total sementara.';
+  $('bar').classList.toggle('done', lengkap);
 }
 
 // ---------- pembaruan ----------
@@ -462,6 +525,7 @@ function refresh() {
     if (P.errors) {
       st.className = 'status err';
       st.textContent = 'Perbaiki isian: ' + P.errors.join(', ') + '.';
+      $('barTotal').textContent = 'Ada isian salah';
       return;
     }
     st.textContent = '';
@@ -543,12 +607,17 @@ function imporHarga(file) {
 }
 
 // ---------- unduh ----------
+function setBusy(b) {
+  const off = b || !ENGINE;
+  $('btnBuat').disabled = off;
+  $('btnBar').disabled = off;
+}
 async function buat() {
   const kind = $('jenis').value;
   const st = $('status');
   st.className = 'status';
   st.textContent = 'Menyusun file Excel...';
-  $('btnBuat').disabled = true;
+  setBusy(true);
   try {
     await new Promise(r => setTimeout(r, 30));
     const P = prepare(kind, true);
@@ -573,7 +642,7 @@ async function buat() {
     st.textContent = 'Gagal: ' + e.message;
     console.error(e);
   } finally {
-    $('btnBuat').disabled = !ENGINE;
+    setBusy(false);
   }
 }
 
@@ -583,7 +652,7 @@ function loadEngine() {
     if (window.RABEngine) return res(window.RABEngine);
     window.addEventListener('rab-engine-ready', () => res(window.RABEngine), { once: true });
     if (!document.querySelector('script[data-engine]')) {
-      const s = el('script', { src: 'engine.js' });
+      const s = el('script', { src: 'engine.js' + (window.__V ? '?v=' + window.__V : '') });
       s.dataset.engine = '1';
       s.onerror = () => rej(new Error('engine.js tidak dapat dimuat'));
       document.body.append(s);
@@ -593,7 +662,8 @@ function loadEngine() {
 async function start() {
   if (window.__started) return;
   window.__started = true;
-  const d = await (await fetch('data.json')).json();
+  const V = window.__V ? '?v=' + window.__V : '';
+  const d = await (await fetch('data.json' + V)).json();
   AHm = d.ahsp;
   PAGES = d.pages;
   LOGO = d.logo;
@@ -609,6 +679,13 @@ async function start() {
   };
   sel.addEventListener('change', show);
   $('btnBuat').addEventListener('click', buat);
+  $('btnBar').addEventListener('click', buat);
+  $('btnReset').addEventListener('click', () => {
+    store.set('rab_' + sel.value, {});
+    renderInputs(sel.value);
+    CURRENT = null;
+    schedule(true);
+  });
   $('hargaSemua').addEventListener('change', () => schedule(true));
   $('btnEkspor').addEventListener('click', eksporHarga);
   $('fileImpor').addEventListener('change', e => {
@@ -617,10 +694,10 @@ async function start() {
   });
   show();
   $('status').textContent = 'Memuat mesin Excel...';
-  $('btnBuat').disabled = true;
+  setBusy(true);
   ENGINE = await loadEngine();
   $('status').textContent = '';
-  $('btnBuat').disabled = false;
+  setBusy(false);
   window.__ready = true;
   refresh();
 }
