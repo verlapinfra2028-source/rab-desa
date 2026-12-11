@@ -14,19 +14,30 @@ Jenis pekerjaan: drainase batu kali, drainase U-ditch, jalan paving, jalan cor b
 
 Seluruh perhitungan berjalan di browser pengguna. Tidak ada server dan tidak ada data yang dikirim ke mana pun.
 
+## Fitur halaman web
+
+- **Harga satuan di web**: isi harga tenaga, bahan, dan alat langsung di halaman. Harga tersimpan di perangkat (localStorage) dan dipakai lagi untuk jenis pekerjaan lain. Bisa diekspor/impor sebagai CSV (dibuka di Excel) untuk dibagikan antar operator.
+- **Ringkasan sebelum unduh**: hasil cek spesifikasi, volume tiap item, dan perkiraan total (dibandingkan dengan pagu). Angka dihitung oleh `src/evaluate.js` dari rumus yang sama dengan file Excel, sehingga selalu sama dengan hasil di Excel.
+- **Angka format Indonesia**: `1.250` dibaca 1250, `0,25` dibaca 0,25, `1.250,5` dibaca 1250,5. Bila memakai titik, halaman menampilkan cara angka itu dibaca.
+- **Pembulatan total**: Ribuan ke bawah (bawaan), Ratusan ke bawah, atau Tanpa pembulatan. Bisa diubah di halaman atau di sheet Master Data Pekerjaan.
+- **Cepat dibuka**: `app.js` (formulir, ±100 KB) tampil dulu; `engine.js` (mesin Excel, ±1 MB) dimuat sesudahnya.
+
 ## Struktur
 
 | Folder / berkas | Isi |
 |---|---|
 | `docs/` | Aplikasi jadi (halaman web) yang diterbitkan GitHub Pages |
-| `web/` | Kode halaman web (formulir dan unduhan) |
-| `src/engine.js`, `core.js`, `core2.js`, `out.js`, `gambar.js` | Mesin pembuat Excel |
+| `web/` | Kode halaman web: `main.js` (formulir, harga, ringkasan), `engine-entry.js` (bundel mesin) |
+| `src/engine.js`, `core.js`, `core2.js`, `out.js`, `gambar.js` | Mesin pembuat Excel (`core.js`: sampul, master data, koefisien; `core2.js`: harga satuan, backup volume; `out.js`: AHSP, RAB, swakelola, rekap) |
+| `src/names.js` | Nama sheet dan normalisasi nama komponen (tanpa ExcelJS) |
+| `src/evaluate.js` | Penghitung rumus Excel untuk ringkasan di halaman web |
 | `src/specs/*.js` | Spesifikasi tiap jenis pekerjaan (isian, rumus volume, pilihan AHSP) |
 | `src/draw.js`, `drawings*.js`, `images.js` | Gambar parametris (tampak atas, potongan, detail) |
 | `data/` | Data koefisien AHSP yang dipakai, indeks halaman PDF, logo |
 | `build_web.js` | Membuat ulang folder `docs/` |
 | `run.js` | Membuat contoh file Excel dari terminal (untuk uji) |
-| `web_test.js` | Uji ujung-ke-ujung formulir web |
+| `web_test.js`, `test_all.js` | Uji ujung-ke-ujung halaman web (`npm test` menguji ketujuh jenis) |
+| `test_font.js` | Mencari font untuk gambar saat uji di Node (atur `FONT_PATH` bila perlu) |
 
 ## Mengubah atau menambah jenis pekerjaan
 
@@ -36,6 +47,7 @@ Untuk membuat ulang halaman web setelah mengubah spesifikasi:
 ```
 npm install
 npm run build
+npm test
 ```
 
 lalu unggah ulang folder `docs/` ke GitHub.
@@ -43,6 +55,6 @@ lalu unggah ulang folder `docs/` ke GitHub.
 ## Catatan penting
 
 - Hasil Excel berisi **rumus**. Excel/WPS/Google Sheets menghitungnya saat dibuka. Pratinjau di aplikasi chat mungkin menampilkan sel kosong sebelum dibuka di Excel.
-- Harga satuan **tidak** diisi otomatis. Isi kolom *Harga Survey* di sheet *Harga Satuan*.
+- Harga satuan bisa diisi di halaman web atau di kolom *Harga Survey* sheet *Harga Satuan*. Aplikasi tidak mengisi harga sendiri.
 - Analisa bertanda **TURUNAN** (kanstin 15x25, wiremesh M8, dowel besi ulir) bukan dari SE; ganti bila ada koefisien resmi.
 - Gambar dibuat dari ukuran yang diisi di formulir. Bila ukuran diubah langsung di Excel, gambar tidak ikut berubah.

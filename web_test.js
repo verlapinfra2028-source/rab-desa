@@ -1,21 +1,108 @@
 'use strict';
-// Uji ujung-ke-ujung antarmuka web memakai jsdom: node web_test.js <jenis> <keluaran.xlsx>
-const fs = require('fs'), path = require('path'); const { JSDOM } = require('jsdom'); const { createCanvas, GlobalFonts } = require('@napi-rs/canvas');
-try { GlobalFonts.registerFromPath('/usr/local/lib/python3.12/dist-packages/matplotlib/mpl-data/fonts/ttf/DejaVuSans.ttf', 'sans-serif'); } catch (e) {}
-const [, , jenis = 'cor', out = '/home/claude/out/web_out.xlsx'] = process.argv;
-const html = fs.readFileSync(path.join(__dirname, 'docs/index.html'), 'utf8').replace('<script src="app.js"></script>', '');
-const { VirtualConsole } = require('jsdom'); const vc = new VirtualConsole(); vc.sendTo(console);
-const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/', virtualConsole: vc }); const w = dom.window; const captured = {};
+// Uji ujung-ke-ujung halaman web (docs/) memakai jsdom.
+//   node web_test.js <jenis> <keluaran.xlsx> [isi-harga]
+// Mengisi formulir, (opsional) mengisi semua harga satuan lewat tabel harga,
+// mencetak ringkasan, lalu menyimpan file Excel yang "diunduh".
+const fs = require('fs'),
+  path = require('path'),
+  os = require('os');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const { createCanvas } = require('@napi-rs/canvas');
+require('./test_font.js');
+
+const [, , jenis = 'cor', out = path.join(os.tmpdir(), 'web_out.xlsx'), isiHarga] = process.argv;
+const html = fs.readFileSync(path.join(__dirname, 'docs/index.html'), 'utf8').replace('<script src="app.js" defer></script>', '');
+const vc = new VirtualConsole();
+vc.sendTo(console);
+const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/', virtualConsole: vc });
+const w = dom.window;
+const captured = {};
 w.fetch = async () => ({ json: async () => JSON.parse(fs.readFileSync(path.join(__dirname, 'docs/data.json'), 'utf8')) });
-const orig = w.document.createElement.bind(w.document); w.document.createElement = t => t === 'canvas' ? createCanvas(1, 1) : orig(t);
-w.Blob = function (parts) { captured.buf = Buffer.from(parts[0]); }; w.URL.createObjectURL = () => 'blob:x'; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () { captured.name = this.download; };
-w.eval(fs.readFileSync(path.join(__dirname, 'docs/app.js'), 'utf8')); w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
-const wait = async cond => { for (let i = 0; i < 400; i++) { if (cond()) return true; await new Promise(r => setTimeout(r, 50)); } return false; };
+const orig = w.document.createElement.bind(w.document);
+w.document.createElement = t => (t === 'canvas' ? createCanvas(1, 1) : orig(t));
+w.Blob = function (parts) {
+  captured.buf = Buffer.from(parts[parts.length - 1]);
+};
+w.URL.createObjectURL = () => 'blob:x';
+w.URL.revokeObjectURL = () => {};
+w.HTMLAnchorElement.prototype.click = function () {
+  captured.name = this.download;
+};
+w.eval(fs.readFileSync(path.join(__dirname, 'docs/engine.js'), 'utf8'));
+w.eval(fs.readFileSync(path.join(__dirname, 'docs/app.js'), 'utf8'));
+w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const wait = async cond => {
+  for (let i = 0; i < 400; i++) {
+    if (cond()) return true;
+    await sleep(50);
+  }
+  return false;
+};
+const D = w.document;
+const fire = (e, t) => e.dispatchEvent(new w.Event(t, { bubbles: true }));
+
 (async () => {
-  if (!await wait(() => w.__ready)) throw new Error('aplikasi tidak siap'); const sel = w.document.getElementById('jenis'); sel.value = jenis; sel.dispatchEvent(new w.Event('change'));
-  const setv = (k, v) => { const el = w.document.querySelector(`#formInput [data-k="${k}"]`); if (el) { el.value = v; } };
-  if (jenis === 'cor') { setv('jdl', '5'); setv('wt', 'M6'); setv('dj', 'Besi ulir'); }
-  w.document.querySelectorAll('#formData [data-d]').forEach(e => { const m = { 3: 'Kemudi', 5: 'Duduksampean', 7: 'Ahmad Fauzi', 8: 'Budi Santoso', 9: 'Slamet Riyadi', 2: '150.000.000' }; if (m[e.dataset.d]) e.value = m[e.dataset.d]; });
-  w.document.getElementById('btnBuat').click(); const ok = await wait(() => /Selesai|Gagal/.test(w.document.getElementById('status').textContent)); console.log('status:', w.document.getElementById('status').textContent);
-  if (captured.buf) { fs.writeFileSync(out, captured.buf); console.log('file', captured.name, captured.buf.length, 'byte'); }
-})().catch(e => { console.error('GAGAL', e); process.exit(1); });
+  if (!(await wait(() => w.__ready))) throw new Error('aplikasi tidak siap');
+  const sel = D.getElementById('jenis');
+  sel.value = jenis;
+  fire(sel, 'change');
+  await sleep(600);
+  const setv = (k, v) => {
+    const e = D.querySelector(`#formInput [data-k="${k}"]`);
+    if (e) {
+      e.value = v;
+      fire(e, e.tagName === 'SELECT' ? 'change' : 'input');
+    }
+  };
+  if (jenis === 'cor') {
+    setv('L', '1.250');
+    setv('jdl', '5');
+    setv('wt', 'M6');
+    setv('dj', 'Besi ulir');
+  }
+  D.querySelectorAll('#formData [data-d]').forEach(e => {
+    const m = { 3: 'Kemudi', 5: 'Duduksampean', 7: 'Ahmad Fauzi', 8: 'Budi Santoso', 9: 'Slamet Riyadi', 2: '150.000.000' };
+    if (m[e.dataset.d]) {
+      e.value = m[e.dataset.d];
+      fire(e, 'input');
+    }
+  });
+  await sleep(600);
+  if (isiHarga) {
+    const SP = require('./src/specs/' + jenis + '.js');
+    const AH = JSON.parse(fs.readFileSync(path.join(__dirname, 'docs/data.json'), 'utf8')).ahsp;
+    const spec = typeof SP === 'function' ? SP(AH) : SP;
+    D.querySelectorAll('#hargaBody tr').forEach(tr => {
+      const lab = tr.querySelector('label');
+      const inp = tr.querySelector('input[type=text]');
+      if (!lab || !inp) return;
+      const nm = lab.textContent.toLowerCase();
+      const p = /pengukuran/.test(nm) ? 200000 : spec.testPrice(nm) || 1000;
+      inp.value = p.toLocaleString('id-ID');
+      fire(inp, 'input');
+    });
+    await sleep(800);
+  }
+  const ring = D.getElementById('ringkasan');
+  console.log('cek:', [...ring.querySelectorAll('.cek li')].map(li => li.textContent.trim()).join(' | '));
+  console.log(
+    'ringkasan:',
+    [...ring.querySelectorAll('dt')].map((dt, i) => dt.textContent + ' = ' + ring.querySelectorAll('dd')[i].textContent).join(' | ') ||
+      ring.querySelector('.warn')?.textContent,
+  );
+  const pr = [...ring.querySelectorAll('p')].map(p => p.textContent).join(' ');
+  if (pr) console.log('catatan:', pr);
+  D.getElementById('btnBuat').click();
+  await wait(() => /Selesai|Gagal/.test(D.getElementById('status').textContent));
+  console.log('status:', D.getElementById('status').textContent);
+  if (captured.buf) {
+    fs.writeFileSync(out, captured.buf);
+    console.log('file', captured.name, captured.buf.length, 'byte');
+  }
+  const dd = ring.querySelectorAll('dd');
+  if (dd.length) fs.writeFileSync(out + '.total', dd[dd.length - 1].textContent);
+})().catch(e => {
+  console.error('GAGAL', e);
+  process.exit(1);
+});
