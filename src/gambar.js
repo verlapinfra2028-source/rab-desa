@@ -16,12 +16,15 @@ function setup(X) {
     ['B12', 'Diperiksa Oleh :', 'Koordinator PTPKD'],
     ['B13', 'Mengetahui,', 'KEPALA DESA'],
   ];
-  const addImg = (im, col0, row0, maxW, maxH) => {
+  const addImg = (im, col0, row0, maxW, maxH, center) => {
     if (!im) return;
     const id = X.wb.addImage(im.base64 ? { base64: im.base64, extension: 'png' } : { buffer: im.buffer, extension: 'png' });
-    const s = Math.min(maxW / im.width, maxH / im.height, 1.6);
-    w.addImage(id, { tl: { col: col0, row: row0 }, ext: { width: Math.round(im.width * s), height: Math.round(im.height * s) } });
+    const s = Math.min(maxW / im.width, maxH / im.height, 2.2);
+    const wd = Math.round(im.width * s);
+    const off = center ? Math.max(0, (maxW - wd) / 2 / 110) : 0;
+    w.addImage(id, { tl: { col: col0 + off, row: row0 }, ext: { width: wd, height: Math.round(im.height * s) } });
   };
+  const NL = 5;
   const kop = (r1, lembar, juduls) => {
     for (let r = r1; r < r1 + LEM; r++) w.getRow(r).height = 15;
     w.mergeCells(`B${r1 + 1}:K${r1 + 1}`);
@@ -73,7 +76,7 @@ function setup(X) {
       y++;
     }
     w.mergeCells(`M${r1 + LEM - 1}:P${r1 + LEM - 1}`);
-    put(w, 'M' + (r1 + LEM - 1), `Lembar Ke ${lembar} Dari 2`, { bold: true, border: false, al: { horizontal: 'center' } });
+    put(w, 'M' + (r1 + LEM - 1), `Lembar Ke ${lembar} Dari ${NL}`, { bold: true, border: false, al: { horizontal: 'center' } });
     for (let r = r1; r < r1 + LEM; r++)
       for (let c = 1; c <= 16; c++) {
         const cell = w.getCell(r, c);
@@ -85,17 +88,11 @@ function setup(X) {
           bottom: r === r1 + LEM - 1 ? med : e ? thin : undefined,
         };
       }
-    if (lembar === 1 && X.opts.logo) {
+    if (X.opts.logo) {
       const id = X.wb.addImage(
         typeof X.opts.logo === 'string' ? { base64: X.opts.logo, extension: 'jpeg' } : { buffer: X.opts.logo, extension: 'jpeg' },
       );
-      w.addImage(id, { tl: { col: 13.6, row: r1 }, ext: { width: 62, height: 59 } });
-    }
-    if (lembar === 2 && X.opts.logo) {
-      const id = X.wb.addImage(
-        typeof X.opts.logo === 'string' ? { base64: X.opts.logo, extension: 'jpeg' } : { buffer: X.opts.logo, extension: 'jpeg' },
-      );
-      w.addImage(id, { tl: { col: 13.6, row: r1 + LEM }, ext: { width: 62, height: 59 } });
+      w.addImage(id, { tl: { col: 13.6, row: r1 - 1 }, ext: { width: 62, height: 59 } });
     }
   };
   const box = (rTop, c1, c2, rBot, titleText, im) => {
@@ -111,20 +108,27 @@ function setup(X) {
           bottom: r === rBot ? thin : undefined,
         };
       }
-    addImg(im, c1 - 1 + 0.15, rTop, (c2 - c1 + 1) * 110 - 24, (rBot - rTop) * 20 - 16);
+    addImg(im, c1 - 1 + 0.15, rTop, (c2 - c1 + 1) * 110 - 24, (rBot - rTop) * 20 - 16, true);
   };
-  kop(1, 1, ['TAMPAK ATAS', 'POTONGAN MEMANJANG', 'POTONGAN MELINTANG', 'DETAIL']);
-  box(3, 1, 6, 22, '1. TAMPAK ATAS (DENAH)', img.tampak);
-  box(3, 7, 12, 22, '2. POTONGAN MEMANJANG', img.memanjang);
-  box(24, 1, 6, 43, '3. POTONGAN MELINTANG', img.melintang);
-  box(24, 7, 12, 43, '4. ' + (spec.detailTitle || 'DETAIL'), img.detail);
-  const r2 = 1 + LEM;
-  kop(r2, 2, ['PETA LOKASI']);
+  // Satu halaman per gambar (dalam satu sheet): tiap halaman punya kop sendiri
+  const halaman = [
+    ['TAMPAK ATAS', '1. TAMPAK ATAS (DENAH)', img.tampak],
+    ['POTONGAN MEMANJANG', '2. POTONGAN MEMANJANG', img.memanjang],
+    ['POTONGAN MELINTANG', '3. POTONGAN MELINTANG', img.melintang],
+    ['DETAIL', '4. ' + (spec.detailTitle || 'DETAIL'), img.detail],
+  ];
+  halaman.forEach(([judul, tajuk, im], i) => {
+    const r1 = 1 + i * LEM;
+    kop(r1, i + 1, [judul]);
+    box(r1 + 2, 1, 12, r1 + LEM - 2, tajuk, im);
+  });
+  const r2 = 1 + 4 * LEM;
+  kop(r2, 5, ['PETA LOKASI']);
   w.mergeCells(`A${r2 + 2}:L${r2 + 41}`);
   put(
     w,
     'A' + (r2 + 2),
-    `="PETA LOKASI (citra satelit)"&CHAR(10)&"Koordinat awal : "&${M}!B14&CHAR(10)&"Koordinat akhir : "&${M}!B15&CHAR(10)&"Garis merah = jalur pekerjaan dari titik awal ke titik akhir. Tempel tangkapan layar peta di sini (aplikasi web membuatnya otomatis)."`,
+    `="PETA LOKASI"&CHAR(10)&"Koordinat awal : "&${M}!B14&CHAR(10)&"Koordinat akhir : "&${M}!B15&CHAR(10)&"Isi koordinat di aplikasi web agar peta dibuat otomatis, atau tempel tangkapan layar peta di sini."`,
     { color: '555555', border: false, al: { horizontal: 'center', vertical: 'middle', wrapText: true } },
   );
   for (let r = r2 + 2; r <= r2 + 41; r++)
@@ -136,7 +140,7 @@ function setup(X) {
         bottom: r === r2 + 41 ? thin : undefined,
       };
   if (img.peta) addImg(img.peta, 0.1, r2 + 2, 1300, 780);
-  setPrint(w, { paperSize: 8, printArea: `A1:P${2 * LEM}`, fitToHeight: 0 });
-  w.getRow(LEM).addPageBreak();
+  setPrint(w, { paperSize: 8, printArea: `A1:P${NL * LEM}`, fitToHeight: 0 });
+  for (let i = 1; i < NL; i++) w.getRow(i * LEM).addPageBreak();
 }
 module.exports = { setup, LEM };

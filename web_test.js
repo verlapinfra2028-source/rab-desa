@@ -61,7 +61,19 @@ const fire = (e, t) => e.dispatchEvent(new w.Event(t, { bubbles: true }));
     setv('wt', 'M6');
     setv('dj', 'Besi ulir');
   }
+  {
+    const sk = D.getElementById('dt_5'),
+      sd = D.getElementById('dt_3');
+    const ok = sk && sk.tagName === 'SELECT' && sk.options.length === 20;
+    sk.value = 'Duduksampeyan';
+    fire(sk, 'change');
+    console.log(ok ? 'LULUS' : 'GAGAL', 'dropdown kecamatan', sk.options.length - 2, '| desa Duduksampeyan:', sd.options.length - 2);
+    sd.value = 'Kemudi';
+    fire(sd, 'change');
+    console.log('nilai tersimpan:', D.querySelector('[data-d="5"]').value, '/', D.querySelector('[data-d="3"]').value);
+  }
   D.querySelectorAll('#formData [data-d]').forEach(e => {
+    if (e.dataset.d === '3' || e.dataset.d === '5') return;
     const m = { 3: 'Kemudi', 5: 'Duduksampean', 7: 'Ahmad Fauzi', 8: 'Budi Santoso', 9: 'Slamet Riyadi', 2: '150.000.000' };
     if (m[e.dataset.d]) {
       e.value = m[e.dataset.d];

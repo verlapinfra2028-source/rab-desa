@@ -55,7 +55,8 @@ const el = (tag, props = {}, kids = []) => {
   for (const k of [].concat(kids)) if (k != null) e.append(k);
   return e;
 };
-let AHm = null,
+let WIL = {},
+  AHm = null,
   PAGES = null,
   LOGO = null,
   ENGINE = null;
@@ -230,7 +231,10 @@ function renderData(kind) {
   const saved = store.get('rab_data', {});
   const box = $('formData');
   box.innerHTML = '';
-  DATA.forEach((t, i) => {
+  const LAIN = 'Lainnya (ketik sendiri)';
+  const wil = {};
+  const bikin = i => {
+    const t = DATA[i];
     const c = el('input', { type: 'text' });
     c.dataset.d = i;
     c.value =
@@ -248,10 +252,58 @@ function renderData(kind) {
       c.inputMode = 'numeric';
       c.addEventListener('input', schedule);
     }
-    box.append(
-      field('dt_' + i, t, c, i === 10 ? 'Contoh: -7.1650, 112.6500 (dipakai untuk peta lokasi di sheet Gambar)' : null, i === 0 || i === 1),
+    if ((i === 3 || i === 5) && Object.keys(WIL).length) {
+      // Dropdown: pilihan atau "Lainnya" (ketik sendiri). Nilai tetap disimpan di input tersembunyi c.
+      const s = el('select');
+      const manual = el('input', { type: 'text', placeholder: i === 5 ? 'Nama kecamatan' : 'Nama desa', hidden: true });
+      const isi = (list, cur) => {
+        s.innerHTML = '';
+        s.append(el('option', { value: '', textContent: i === 5 ? '— Pilih kecamatan —' : '— Pilih desa —' }));
+        list.forEach(n => s.append(el('option', { value: n, textContent: n })));
+        s.append(el('option', { value: '__lain', textContent: LAIN }));
+        const ada = cur && list.includes(cur);
+        s.value = ada ? cur : cur ? '__lain' : '';
+        manual.hidden = s.value !== '__lain';
+        manual.value = s.value === '__lain' ? cur : '';
+        c.value = s.value === '__lain' ? manual.value : s.value;
+      };
+      wil[i] = { s, manual, c, isi };
+      c.type = 'hidden';
+      s.addEventListener('change', () => {
+        manual.hidden = s.value !== '__lain';
+        c.value = s.value === '__lain' ? manual.value : s.value;
+        if (i === 5) {
+          const k = c.value;
+          wil[3].isi(WIL[k] || [], '');
+          wil[3].c.value = '';
+        }
+        schedule();
+      });
+      manual.addEventListener('input', () => {
+        c.value = manual.value;
+        schedule();
+      });
+      const wrap = el('div', { className: 'wil' }, [s, manual, c]);
+      wrap.id = 'dt_' + i + '_w';
+      s.id = 'dt_' + i;
+      const lab = el('label', { htmlFor: s.id, textContent: t });
+      return el('div', { className: 'field' }, [lab, wrap]);
+    }
+    return field(
+      'dt_' + i,
+      t,
+      c,
+      i === 10 ? 'Contoh: -7.1650, 112.6500 (dipakai untuk peta lokasi di sheet Gambar)' : null,
+      i === 0 || i === 1,
     );
-  });
+  };
+  [0, 1, 2, 5, 3, 4, 6, 7, 8, 9, 10, 11].forEach(i => box.append(bikin(i)));
+  if (wil[5]) {
+    const kec = wil[5].c.value;
+    wil[5].isi(Object.keys(WIL), kec);
+    const kk = wil[5].c.value;
+    wil[3].isi(WIL[kk] || [], wil[3].c.value);
+  }
   const sel = el('select');
   BULAT.forEach(t => sel.append(el('option', { value: t, textContent: t })));
   sel.value = saved.bul && BULAT.includes(saved.bul) ? saved.bul : BULAT[0];
@@ -667,6 +719,7 @@ async function start() {
   AHm = d.ahsp;
   PAGES = d.pages;
   LOGO = d.logo;
+  WIL = d.wilayah || {};
   const sel = $('jenis');
   Object.keys(NAMA).forEach(k => sel.append(el('option', { value: k, textContent: NAMA[k] })));
   const saved = store.get('rab_data', {});

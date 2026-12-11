@@ -31,7 +31,15 @@ for (const c of used) {
 }
 
 fs.mkdirSync('docs', { recursive: true });
-fs.writeFileSync('docs/data.json', JSON.stringify({ ahsp, pages: pg, logo: fs.readFileSync('data/logo_gresik.jpeg').toString('base64') }));
+fs.writeFileSync(
+  'docs/data.json',
+  JSON.stringify({
+    wilayah: JSON.parse(fs.readFileSync('data/wilayah_gresik.json', 'utf8')),
+    ahsp,
+    pages: pg,
+    logo: fs.readFileSync('data/logo_gresik.jpeg').toString('base64'),
+  }),
+);
 
 const common = {
   bundle: true,
