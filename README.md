@@ -61,3 +61,9 @@ lalu unggah ulang folder `docs/` ke GitHub.
 - Harga satuan bisa diisi di halaman web atau di kolom *Harga Survey* sheet *Harga Satuan*. Aplikasi tidak mengisi harga sendiri.
 - Analisa bertanda **TURUNAN** (kanstin 15x25, wiremesh M8, dowel besi ulir) bukan dari SE; ganti bila ada koefisien resmi.
 - Gambar dibuat dari ukuran yang diisi di formulir. Bila ukuran diubah langsung di Excel, gambar tidak ikut berubah.
+
+## v1.3 – v1.5
+- Kecamatan dan desa berupa dropdown (data/wilayah_gresik.json, Kepmendagri 2025, MIT).
+- Sheet Gambar: satu halaman per gambar, ditambah halaman Peta Lokasi (satu sheet, 5 halaman A3).
+- Ilustrasi bernotasi di atas formulir ukuran; kode huruf pada label isian.
+- Peta: pilih titik awal/akhir di peta (Leaflet + OpenStreetMap, dimuat belakangan), lalu peta disusun dari ubin OSM menjadi gambar dengan garis jalur, arah utara, skala, dan atribusi (web/peta-render.js). Perlu internet saat membuat file; bila gagal, file tetap dibuat tanpa peta. Mohon patuhi kebijakan penggunaan ubin OpenStreetMap.

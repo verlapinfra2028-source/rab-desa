@@ -3,6 +3,7 @@
 // Bundel ini kecil (formulir + spesifikasi). Mesin Excel (docs/engine.js) dimuat belakangan.
 
 const { groupsFor } = require('../src/layout.js');
+const { parseKoord, renderPeta } = require('./peta-render.js');
 const SPECS = {
   drainase: require('../src/specs/drainase.js'),
   uditch: require('../src/specs/uditch.js'),
@@ -55,7 +56,8 @@ const el = (tag, props = {}, kids = []) => {
   for (const k of [].concat(kids)) if (k != null) e.append(k);
   return e;
 };
-let WIL = {},
+let PETA = null,
+  WIL = {},
   AHm = null,
   PAGES = null,
   LOGO = null,
@@ -296,6 +298,7 @@ function renderData(kind) {
   const saved = store.get('rab_data', {});
   const box = $('formData');
   box.innerHTML = '';
+  PETA = null;
   const LAIN = 'Lainnya (ketik sendiri)';
   const wil = {};
   const bikin = i => {
@@ -363,6 +366,69 @@ function renderData(kind) {
     );
   };
   [0, 1, 2, 5, 3, 4, 6, 7, 8, 9, 10, 11].forEach(i => box.append(bikin(i)));
+  // peta: pilih titik awal/akhir, pratinjau gambar yang akan masuk ke Excel
+  const pw = el('div', { className: 'field full petawrap' });
+  pw.innerHTML =
+    '<label>Peta lokasi</label><p class="hint">Koordinat bisa diketik, atau ditandai di peta. Dipakai untuk halaman Peta Lokasi di sheet Gambar (garis jalur, skala, arah utara). Perlu internet.</p>' +
+    '<div class="row"><button type="button" id="btnPeta" class="sec">Buka peta untuk menandai titik</button><button type="button" id="btnPrevPeta" class="sec">Pratinjau peta untuk Excel</button></div>' +
+    '<div id="petaHost" hidden></div><div id="petaPrev" aria-live="polite"></div>';
+  box.append(pw);
+  const kd = i => box.querySelector('[data-d="' + i + '"]');
+  [10, 11].forEach(i =>
+    kd(i).addEventListener('input', () => {
+      if (PETA) PETA.sync(false);
+    }),
+  );
+  $('btnPeta').addEventListener('click', async () => {
+    const h = $('petaHost');
+    if (!h.hidden) {
+      h.hidden = true;
+      $('btnPeta').textContent = 'Buka peta untuk menandai titik';
+      return;
+    }
+    h.hidden = false;
+    $('btnPeta').textContent = 'Tutup peta';
+    try {
+      if (!window.RABPeta) await muatPeta();
+      if (!PETA)
+        PETA = window.RABPeta.mount(h, {
+          get: dv,
+          set: (i, t) => {
+            kd(i).value = t;
+            schedule(false);
+          },
+        });
+      else {
+        PETA.invalidate();
+        PETA.sync(true);
+      }
+    } catch (e) {
+      h.hidden = true;
+      $('btnPeta').textContent = 'Buka peta untuk menandai titik';
+      $('petaPrev').textContent = 'Peta tidak dapat dimuat (periksa internet): ' + e.message;
+    }
+  });
+  $('btnPrevPeta').addEventListener('click', async () => {
+    const ka = parseKoord(dv(10)),
+      kb = parseKoord(dv(11)),
+      out = $('petaPrev');
+    out.innerHTML = '';
+    if (!ka && !kb) {
+      out.textContent = 'Isi atau tandai koordinat dulu. Contoh: -7.1650, 112.6500';
+      return;
+    }
+    out.textContent = 'Mengambil peta...';
+    try {
+      const r = await renderPeta(ka || kb, ka && kb ? kb : null);
+      out.innerHTML = '';
+      out.append(
+        el('img', { src: 'data:image/png;base64,' + r.base64, alt: 'Pratinjau peta lokasi untuk sheet Gambar', className: 'petaprev' }),
+      );
+      out.append(el('p', { className: 'hint', textContent: 'Seperti inilah peta di halaman Peta Lokasi (zoom ' + r.zoom + ').' }));
+    } catch (e) {
+      out.textContent = 'Peta tidak dapat diambil (periksa internet): ' + e.message;
+    }
+  });
   if (wil[5]) {
     const kec = wil[5].c.value;
     wil[5].isi(Object.keys(WIL), kec);
@@ -419,12 +485,13 @@ const cellOf = ref => {
   const m = /!\$?([A-Z]+)\$?(\d+)$/.exec(ref);
   return m[1] + m[2];
 };
-function prepare(kind, withImages) {
+function prepare(kind, withImages, extra) {
   const { spec, vals, data, bul, errors } = collect(kind);
   if (errors.length) return { errors };
   const E = ENGINE;
   const cc = (w, h) => el('canvas', { width: w, height: h });
   const images = withImages ? E.makeImages(kind, spec, vals, cc, E.browserPng) : {};
+  if (withImages && extra && extra.peta) images.peta = extra.peta;
   const X = E.build(spec, { AH: AHm, pages: PAGES, logo: withImages ? LOGO : null, test: false, images });
   const mdp = X.ws.mdp;
   DATA.forEach((t, i) => {
@@ -730,6 +797,10 @@ function setBusy(b) {
   $('btnBuat').disabled = off;
   $('btnBar').disabled = off;
 }
+const dv = i => {
+  const e = document.querySelector('#formData [data-d="' + i + '"]');
+  return e ? e.value : '';
+};
 async function buat() {
   const kind = $('jenis').value;
   const st = $('status');
@@ -738,7 +809,22 @@ async function buat() {
   setBusy(true);
   try {
     await new Promise(r => setTimeout(r, 30));
-    const P = prepare(kind, true);
+    const ka = parseKoord(dv(10)),
+      kb = parseKoord(dv(11));
+    let peta = null,
+      petaMsg = '';
+    if (ka || kb) {
+      st.textContent = 'Mengambil peta dari OpenStreetMap...';
+      try {
+        peta = await renderPeta(ka || kb, ka && kb ? kb : null);
+      } catch (e) {
+        console.error(e);
+        petaMsg = ' Peta tidak dapat diambil (periksa koneksi internet), jadi halaman Peta Lokasi di sheet Gambar dibiarkan kosong.';
+      }
+      st.textContent = 'Menyusun file Excel...';
+    } else if (dv(10).trim() || dv(11).trim()) petaMsg = ' Koordinat tidak terbaca (contoh: -7.1650, 112.6500), jadi peta tidak dibuat.';
+    else petaMsg = ' Koordinat belum diisi, jadi halaman Peta Lokasi di sheet Gambar kosong.';
+    const P = prepare(kind, true, { peta });
     if (P.errors) throw new Error('Isian berikut harus berupa angka: ' + P.errors.join(', ') + '.');
     const buf = await P.X.wb.xlsx.writeBuffer();
     const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -754,7 +840,8 @@ async function buat() {
       'Selesai. File RAB_' +
       FILE[kind] +
       '.xlsx sudah diunduh.' +
-      (kosong ? ' Masih ada harga kosong: lengkapi di sheet Harga Satuan.' : '');
+      (kosong ? ' Masih ada harga kosong: lengkapi di sheet Harga Satuan.' : '') +
+      petaMsg;
   } catch (e) {
     st.className = 'status err';
     st.textContent = 'Gagal: ' + e.message;
@@ -765,6 +852,16 @@ async function buat() {
 }
 
 // ---------- mulai ----------
+function muatPeta() {
+  return new Promise((res, rej) => {
+    const V = window.__V ? '?v=' + window.__V : '';
+    document.head.append(el('link', { rel: 'stylesheet', href: 'peta.css' + V }));
+    const sc = el('script', { src: 'peta.js' + V });
+    sc.onload = res;
+    sc.onerror = () => rej(new Error('peta.js tidak dapat dimuat'));
+    document.body.append(sc);
+  });
+}
 function loadEngine() {
   return new Promise((res, rej) => {
     if (window.RABEngine) return res(window.RABEngine);

@@ -58,10 +58,15 @@ esbuild.buildSync(
   ),
 );
 
+esbuild.buildSync(
+  Object.assign({ entryPoints: ['web/peta-ui.js'], outfile: 'docs/peta.js', loader: { '.png': 'dataurl', '.svg': 'dataurl' } }, common),
+);
+
 // versi (hash isi) dipasang pada alamat file agar cache browser tidak menahan versi lama
 const crypto = require('crypto');
 const h = crypto.createHash('sha1');
-for (const f of ['docs/app.js', 'docs/engine.js', 'docs/data.json', 'web/style.css', 'web/index.html']) h.update(fs.readFileSync(f));
+for (const f of ['docs/app.js', 'docs/engine.js', 'docs/peta.js', 'docs/peta.css', 'docs/data.json', 'web/style.css', 'web/index.html'])
+  h.update(fs.readFileSync(f));
 const VER = h.digest('hex').slice(0, 8);
 fs.writeFileSync('docs/index.html', fs.readFileSync('web/index.html', 'utf8').replace(/__VER__/g, VER));
 fs.copyFileSync('web/style.css', 'docs/style.css');
