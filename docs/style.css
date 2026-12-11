@@ -67,3 +67,4 @@ body{padding-bottom:84px}
   .harga .cp{grid-area:ppn;display:flex;gap:6px;align-items:center;font-size:.8rem;color:var(--muted)}
   .harga .cp::before{content:"PPN"}
 }
+.wil{display:flex;flex-direction:column;gap:6px}
