@@ -3,18 +3,32 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aplikasi RAB Desa - Kabupaten Gresik</title>
+<meta name="description" content="Membuat RAB, AHSP, Backup Volume, dan Gambar pekerjaan infrastruktur desa dalam satu file Excel.">
 <link rel="stylesheet" href="style.css">
+<link rel="preload" href="data.json" as="fetch" crossorigin>
+<script src="app.js" defer></script>
 </head>
 <body>
 <header><h1>Aplikasi RAB Desa</h1><p>Membuat RAB, AHSP, Backup Volume, dan Gambar dalam satu file Excel</p></header>
 <main>
-  <section class="card"><h2>1. Pilih jenis pekerjaan</h2><select id="jenis"></select><p class="hint" id="jenisInfo"></p></section>
+  <section class="card"><h2><label for="jenis">1. Pilih jenis pekerjaan</label></h2><select id="jenis"></select></section>
   <section class="card"><h2>2. Data kegiatan</h2><div id="formData" class="grid"></div></section>
-  <section class="card"><h2>3. Ukuran dan pilihan</h2><p class="hint">Sel yang dikosongkan dan bertanda <em>otomatis</em> dihitung dari isian lain. Isi angka bila ingin menggantinya.</p><div id="formInput" class="grid"></div></section>
-  <section class="card"><button id="btnBuat" class="primary">Buat file Excel</button><p id="status" class="status"></p>
-  <p class="hint">Setelah diunduh, buka di Excel/WPS lalu isi <b>harga survey</b> di sheet <b>Harga Satuan</b>. Seluruh hasil terhitung otomatis. Gambar dibuat dari ukuran yang Anda isi di sini.</p></section>
+  <section class="card"><h2>3. Ukuran dan pilihan</h2><p class="hint">Isian bertanda <em>otomatis</em> dihitung dari isian lain bila dikosongkan. Angka boleh ditulis 1.250 atau 0,25.</p><div id="formInput" class="grid"></div></section>
+  <section class="card">
+    <h2>4. Harga satuan</h2>
+    <p class="hint">Harga tenaga per OH; bahan dan alat sesuai satuan. Harga tersimpan di perangkat ini dan dipakai lagi untuk jenis pekerjaan lain. Boleh dikosongkan lalu diisi di Excel.</p>
+    <div class="scroll"><table class="tbl harga"><thead><tr><th>Uraian</th><th>Sat.</th><th>Kebutuhan</th><th>Harga (Rp)</th><th>PPN</th></tr></thead><tbody id="hargaBody"></tbody></table></div>
+    <p class="hint" id="hargaInfo" aria-live="polite"></p>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="hargaSemua"> Tampilkan semua komponen</label>
+      <button type="button" id="btnEkspor" class="sec">Ekspor harga (CSV)</button>
+      <label class="sec btnlike" for="fileImpor">Impor harga (CSV)</label><input type="file" id="fileImpor" accept=".csv,text/csv" hidden>
+    </div>
+  </section>
+  <section class="card"><h2>5. Ringkasan</h2><p id="ringStatus" class="status" aria-live="polite"></p><div id="ringkasan"><p class="hint">Memuat mesin perhitungan...</p></div></section>
+  <section class="card"><button id="btnBuat" class="primary">Buat file Excel</button><p id="status" class="status" aria-live="polite"></p>
+  <p class="hint">Angka di ringkasan dihitung dari rumus yang sama dengan file Excel. Gambar dibuat dari ukuran yang Anda isi di sini.</p></section>
 </main>
 <footer>Koefisien: SE Dirjen Bina Konstruksi No. 47/SE/Dk/2026 (Lampiran VI Cipta Karya). Data tersimpan hanya di perangkat Anda.</footer>
-<script src="app.js"></script>
 </body>
 </html>

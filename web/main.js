@@ -1,50 +1,634 @@
 'use strict';
-const { build } = require('../src/engine.js'); const { makeImages, browserPng } = require('../src/images.js');
-const SPECS = { drainase: require('../src/specs/drainase.js'), uditch: require('../src/specs/uditch.js'), paving: require('../src/specs/paving.js'), cor: require('../src/specs/cor.js'), tpt: require('../src/specs/tpt.js'), box: require('../src/specs/box.js'), jembatan: require('../src/specs/jembatan.js') };
-const NAMA = { drainase: 'Drainase Pasangan Batu Kali', uditch: 'Drainase U-Ditch', paving: 'Jalan Paving', cor: 'Jalan Cor Beton', tpt: 'TPT / Plengsengan Batu Kali', box: 'Jembatan Box Culvert', jembatan: 'Jembatan Cor Beton' };
-const FILE = { drainase: 'Drainase_Batu_Kali', uditch: 'Drainase_UDitch', paving: 'Jalan_Paving', cor: 'Jalan_Cor', tpt: 'TPT_Plengsengan', box: 'Jembatan_BoxCulvert', jembatan: 'Jembatan_CorBeton' };
-const DATA = ['Pekerjaan', 'Sumber Dana', 'Pagu Anggaran (Rp)', 'Desa', 'Lokasi Kegiatan (Dusun, RT, RW)', 'Kecamatan', 'Kabupaten', 'Dibuat oleh (Pelaksana Kegiatan)', 'Diperiksa (Koordinator PTPKD)', 'Mengetahui (Kepala Desa)', 'Koordinat Awal (lintang, bujur)', 'Koordinat Akhir (lintang, bujur)'];
-const $ = id => document.getElementById(id); let AHm = null, PAGES = null, LOGO = null;
-const cc = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-function getSpec(kind) { const S = SPECS[kind]; if (typeof S === 'function') return S(AHm); return Object.assign({}, S, { inputs: S.inputs.map(i => Object.assign({}, i)) }); }
-function optsOf(i) { if (i.opts) return i.opts; if (typeof i.list === 'string') return i.list.split(','); return null; }
+// Halaman web Aplikasi RAB Desa.
+// Bundel ini kecil (formulir + spesifikasi). Mesin Excel (docs/engine.js) dimuat belakangan.
+
+const SPECS = {
+  drainase: require('../src/specs/drainase.js'),
+  uditch: require('../src/specs/uditch.js'),
+  paving: require('../src/specs/paving.js'),
+  cor: require('../src/specs/cor.js'),
+  tpt: require('../src/specs/tpt.js'),
+  box: require('../src/specs/box.js'),
+  jembatan: require('../src/specs/jembatan.js'),
+};
+const NAMA = {
+  drainase: 'Drainase Pasangan Batu Kali',
+  uditch: 'Drainase U-Ditch',
+  paving: 'Jalan Paving',
+  cor: 'Jalan Cor Beton',
+  tpt: 'TPT / Plengsengan Batu Kali',
+  box: 'Jembatan Box Culvert',
+  jembatan: 'Jembatan Cor Beton',
+};
+const FILE = {
+  drainase: 'Drainase_Batu_Kali',
+  uditch: 'Drainase_UDitch',
+  paving: 'Jalan_Paving',
+  cor: 'Jalan_Cor',
+  tpt: 'TPT_Plengsengan',
+  box: 'Jembatan_BoxCulvert',
+  jembatan: 'Jembatan_CorBeton',
+};
+const DATA = [
+  'Pekerjaan',
+  'Sumber Dana',
+  'Pagu Anggaran (Rp)',
+  'Desa',
+  'Lokasi Kegiatan (Dusun, RT, RW)',
+  'Kecamatan',
+  'Kabupaten',
+  'Dibuat oleh (Pelaksana Kegiatan)',
+  'Diperiksa (Koordinator PTPKD)',
+  'Mengetahui (Kepala Desa)',
+  'Koordinat Awal (lintang, bujur)',
+  'Koordinat Akhir (lintang, bujur)',
+];
+const PAGU = 2;
+const BULAT = ['Ribuan ke bawah', 'Ratusan ke bawah', 'Tanpa pembulatan'];
+const SH_HS = "'Harga Satuan'";
+
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, kids = []) => {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  for (const k of [].concat(kids)) if (k != null) e.append(k);
+  return e;
+};
+let AHm = null,
+  PAGES = null,
+  LOGO = null,
+  ENGINE = null;
+
+// ---------- penyimpanan lokal (aman bila browser menolak) ----------
+const store = {
+  get(k, d) {
+    try {
+      const v = localStorage.getItem(k);
+      return v === null ? d : JSON.parse(v);
+    } catch (e) {
+      return d;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+    } catch (e) {
+      /* abaikan */
+    }
+  },
+};
+let HARGA = store.get('rab_harga', {}); // { "bahan|semen portland": 1250, ... , "ls": 200000 }
+let PPN = store.get('rab_ppn', {}); // { "bahan|semen portland": "Ya" } hanya yang diubah pengguna
+
+// ---------- angka format Indonesia ----------
+// 1.250,5 -> 1250.5 ; 0,2 -> 0.2 ; 0.2 -> 0.2 ; 1.250 -> 1250 ; 1,250.5 -> 1250.5
+function parseNum(s) {
+  if (typeof s === 'number') return s;
+  let t = String(s == null ? '' : s).replace(/\s|Rp/gi, '');
+  if (t === '') return NaN;
+  if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d+,\d+$/.test(t)) t = t.replace(',', '.');
+  else if (/^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
+  else if (!/^-?(\d+\.?\d*|\.\d+)$/.test(t)) return NaN;
+  return parseFloat(t);
+}
+// harga: titik selalu pemisah ribuan
+function parseRupiah(s) {
+  const t = String(s == null ? '' : s)
+    .replace(/[^\d,]/g, '')
+    .replace(',', '.');
+  return t === '' ? NaN : parseFloat(t);
+}
+const fmt = (n, d = 0) =>
+  typeof n === 'number' && isFinite(n) ? n.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d }) : '-';
+const fmtMax = (n, d = 3) => (typeof n === 'number' && isFinite(n) ? n.toLocaleString('id-ID', { maximumFractionDigits: d }) : '-');
+const rp = n => 'Rp ' + fmt(n, 0);
+const showVal = v => (typeof v === 'number' ? fmtMax(v, 4) : v);
+
+// ---------- spesifikasi ----------
+function getSpec(kind) {
+  const S = SPECS[kind];
+  if (typeof S === 'function') return S(AHm);
+  return Object.assign({}, S, { inputs: S.inputs.map(i => Object.assign({}, i)) });
+}
+function optsOf(i) {
+  if (i.opts) return i.opts;
+  if (typeof i.list === 'string') return i.list.split(',');
+  return null;
+}
+
+// ---------- formulir ----------
+function field(id, labelText, control, hintText, full) {
+  const lab = el('label', { htmlFor: id, textContent: labelText });
+  control.id = id;
+  const kids = [lab, control];
+  if (hintText) {
+    const h = el('p', { className: 'hint', id: id + '_h', textContent: hintText });
+    control.setAttribute('aria-describedby', id + '_h');
+    kids.push(h);
+  }
+  return el('div', { className: 'field' + (full ? ' full' : '') }, kids);
+}
 function renderInputs(kind) {
-  const spec = getSpec(kind); const saved = JSON.parse(localStorage.getItem('rab_' + kind) || '{}'); const box = $('formInput'); box.innerHTML = '';
+  const spec = getSpec(kind);
+  const saved = store.get('rab_' + kind, {});
+  const box = $('formInput');
+  box.innerHTML = '';
   spec.inputs.forEach(i => {
-    const wrap = document.createElement('div'); wrap.className = 'field'; const lab = document.createElement('label'); lab.textContent = i.label + (i.unit && i.unit !== '%' ? ' (' + i.unit + ')' : i.unit === '%' ? ' (angka desimal, 0,003 = 0,3%)' : ''); wrap.appendChild(lab);
-    const o = optsOf(i); let el;
-    if (o) { el = document.createElement('select'); o.forEach(t => { const op = document.createElement('option'); op.value = t; op.textContent = t; el.appendChild(op); }); el.value = String(saved[i.k] !== undefined ? saved[i.k] : i.v); }
-    else { el = document.createElement('input'); el.type = 'text'; el.inputMode = 'decimal'; if (i.f) { el.placeholder = 'otomatis'; el.value = saved[i.k] || ''; } else el.value = saved[i.k] !== undefined ? saved[i.k] : i.v; }
-    el.dataset.k = i.k; wrap.appendChild(el); if (i.note) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = i.note; wrap.appendChild(p); } box.appendChild(wrap);
+    const unit = i.unit && i.unit !== '%' ? ' (' + i.unit + ')' : i.unit === '%' ? ' (angka desimal, 0,003 = 0,3%)' : '';
+    const o = optsOf(i);
+    let c;
+    if (o) {
+      c = el('select');
+      o.forEach(t => c.append(el('option', { value: t, textContent: t })));
+      c.value = String(saved[i.k] !== undefined ? saved[i.k] : i.v);
+    } else {
+      c = el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off' });
+      if (i.f) {
+        c.placeholder = 'otomatis';
+        c.value = saved[i.k] || '';
+      } else c.value = saved[i.k] !== undefined ? saved[i.k] : typeof i.v === 'number' ? String(i.v).replace('.', ',') : i.v;
+    }
+    c.dataset.k = i.k;
+    const f = field('in_' + i.k, i.label + unit, c, i.note);
+    if (!o) {
+      const rd = el('p', { className: 'read', id: 'in_' + i.k + '_r' });
+      f.append(rd);
+      c.addEventListener('input', () => {
+        showRead(c, rd, i);
+        schedule();
+      });
+      showRead(c, rd, i);
+    } else c.addEventListener('change', () => schedule());
+    box.append(f);
   });
 }
+function showRead(c, rd, i) {
+  const v = c.value.trim();
+  c.classList.remove('bad');
+  rd.textContent = '';
+  rd.className = 'read';
+  if (v === '') return;
+  const n = parseNum(v);
+  if (isNaN(n)) {
+    c.classList.add('bad');
+    rd.className = 'read err';
+    rd.textContent = 'Bukan angka. Contoh: 1.250 atau 0,25';
+    return;
+  }
+  // titik bisa berarti ribuan atau desimal: tampilkan cara aplikasi membacanya
+  if (v.includes('.')) rd.textContent = 'Terbaca: ' + fmtMax(n, 6) + (i.unit && i.unit !== '%' ? ' ' + i.unit : '');
+}
 function renderData(kind) {
-  const saved = JSON.parse(localStorage.getItem('rab_data') || '{}'); const box = $('formData'); box.innerHTML = '';
-  DATA.forEach((t, i) => { const w = document.createElement('div'); w.className = 'field' + (i === 0 || i === 1 ? ' full' : ''); const l = document.createElement('label'); l.textContent = t; const e = document.createElement('input'); e.type = 'text'; e.dataset.d = i; e.value = (i === 0 ? NAMA[kind] : saved[i] !== undefined ? saved[i] : (i === 1 ? 'Bantuan Keuangan Khusus APBD (isi tahun)' : i === 6 ? 'Gresik' : '')); if (i === 0 && saved[0] && saved.kind === kind) e.value = saved[0]; w.appendChild(l); w.appendChild(e); box.appendChild(w); });
+  const saved = store.get('rab_data', {});
+  const box = $('formData');
+  box.innerHTML = '';
+  DATA.forEach((t, i) => {
+    const c = el('input', { type: 'text' });
+    c.dataset.d = i;
+    c.value =
+      i === 0
+        ? NAMA[kind]
+        : saved[i] !== undefined
+          ? saved[i]
+          : i === 1
+            ? 'Bantuan Keuangan Khusus APBD (isi tahun)'
+            : i === 6
+              ? 'Gresik'
+              : '';
+    if (i === 0 && saved[0] && saved.kind === kind) c.value = saved[0];
+    if (i === PAGU) {
+      c.inputMode = 'numeric';
+      c.addEventListener('input', schedule);
+    }
+    box.append(
+      field('dt_' + i, t, c, i === 10 ? 'Contoh: -7.1650, 112.6500 (dipakai untuk peta lokasi di sheet Gambar)' : null, i === 0 || i === 1),
+    );
+  });
+  const sel = el('select');
+  BULAT.forEach(t => sel.append(el('option', { value: t, textContent: t })));
+  sel.value = saved.bul && BULAT.includes(saved.bul) ? saved.bul : BULAT[0];
+  sel.dataset.bul = '1';
+  sel.addEventListener('change', schedule);
+  box.append(field('dt_bul', 'Pembulatan total biaya', sel, 'Baris DIBULATKAN di RAB, RAB Swakelola, dan Rekap.'));
 }
+// errors: daftar isian yang tidak valid (tidak melempar, agar ringkasan tetap jalan)
 function collect(kind) {
-  const spec = getSpec(kind); const vals = {}; const save = {};
-  document.querySelectorAll('#formInput [data-k]').forEach(el => { const k = el.dataset.k; const inp = spec.inputs.find(i => i.k === k); let v = el.value.trim(); save[k] = v; if (v === '') { if (inp.f) return; v = inp.v; } if (typeof inp.v === 'number' || (inp.f && !optsOf(inp))) { const num = parseFloat(String(v).replace(',', '.')); if (isNaN(num)) throw new Error('Isian "' + inp.label + '" harus berupa angka.'); v = num; } else if (optsOf(inp) && typeof inp.v === 'number') v = parseFloat(v); inp.v = v; delete inp.f; vals[k] = v; });
-  const data = {}; document.querySelectorAll('#formData [data-d]').forEach(el => { data[el.dataset.d] = el.value; });
-  localStorage.setItem('rab_' + kind, JSON.stringify(save)); localStorage.setItem('rab_data', JSON.stringify(Object.assign({}, data, { kind }))); return { spec, vals, data };
+  const spec = getSpec(kind);
+  const vals = {};
+  const save = {};
+  const errors = [];
+  document.querySelectorAll('#formInput [data-k]').forEach(c => {
+    const k = c.dataset.k;
+    const inp = spec.inputs.find(i => i.k === k);
+    let v = c.value.trim();
+    save[k] = v;
+    if (v === '') {
+      if (inp.f) return;
+      v = inp.v;
+    }
+    const opts = optsOf(inp);
+    if (typeof inp.v === 'number' || (inp.f && !opts)) {
+      const n = parseNum(v);
+      if (isNaN(n)) {
+        errors.push(inp.label);
+        return;
+      }
+      v = n;
+    } else if (opts && typeof inp.v === 'number') v = parseFloat(v);
+    inp.v = v;
+    delete inp.f;
+    vals[k] = v;
+  });
+  const data = {};
+  document.querySelectorAll('#formData [data-d]').forEach(c => {
+    data[c.dataset.d] = c.value;
+  });
+  const bul = document.querySelector('#formData [data-bul]').value;
+  store.set('rab_' + kind, save);
+  store.set('rab_data', Object.assign({}, data, { kind, bul }));
+  return { spec, vals, data, bul, errors };
 }
-async function buat() {
-  const kind = $('jenis').value; const st = $('status'); st.className = 'status'; st.textContent = 'Menyusun file Excel...'; $('btnBuat').disabled = true;
+
+// ---------- membangun workbook ----------
+const cellOf = ref => {
+  const m = /!\$?([A-Z]+)\$?(\d+)$/.exec(ref);
+  return m[1] + m[2];
+};
+function prepare(kind, withImages) {
+  const { spec, vals, data, bul, errors } = collect(kind);
+  if (errors.length) return { errors };
+  const E = ENGINE;
+  const cc = (w, h) => el('canvas', { width: w, height: h });
+  const images = withImages ? E.makeImages(kind, spec, vals, cc, E.browserPng) : {};
+  const X = E.build(spec, { AH: AHm, pages: PAGES, logo: withImages ? LOGO : null, test: false, images });
+  const mdp = X.ws.mdp;
+  DATA.forEach((t, i) => {
+    const v = data[i];
+    if (v !== undefined && v !== '') mdp.getCell('B' + (4 + i)).value = i === PAGU ? parseRupiah(v) || null : v;
+  });
+  mdp.getCell(cellOf(X.S.bul)).value = bul;
+  const ev = E.makeEvaluator(X.wb);
+  // daftar komponen harga (nama dihitung, karena sebagian nama bergantung ukuran yang dipilih)
+  const rows = Object.keys(X.hrow).map(k => {
+    const r = X.hrow[k];
+    const K = X.KEYS[k];
+    const disp = String(ev.get(SH_HS + '!D' + r) || K.disp);
+    const sk = K.jenis + '|' + disp.toLowerCase().replace(/\s+/g, ' ').trim();
+    return { k, r, sk, disp, jenis: K.jenis, sat: ev.get(SH_HS + '!E' + r) || K.sat, ppnDef: ev.get(SH_HS + '!G' + r), note: K.note };
+  });
+  const hs = X.ws.hs;
+  for (const h of rows) {
+    if (HARGA[h.sk] != null) hs.getCell('F' + h.r).value = HARGA[h.sk];
+    if (PPN[h.sk]) hs.getCell('G' + h.r).value = PPN[h.sk];
+  }
+  const lsCell = cellOf(X.LS);
+  if (HARGA.ls != null) hs.getCell(lsCell).value = HARGA.ls;
+  ev.reset();
+  return { X, ev, rows, data, spec };
+}
+
+// ---------- tabel harga satuan ----------
+let CURRENT = null; // hasil prepare terakhir
+// kebutuhan komponen = jumlah kolom "Dibulatkan" di RAB Swakelola
+const needOf = (P, h) =>
+  (P.X.need[h.k] || []).reduce((s, ref) => {
+    const v = P.ev.get(ref);
+    return s + (typeof v === 'number' ? v : 0);
+  }, 0);
+const fillNeed = P => {
+  P.rows.forEach(h => {
+    h.need = needOf(P, h);
+  });
+};
+function renderHarga(P) {
+  const box = $('hargaBody');
+  box.innerHTML = '';
+  const showAll = $('hargaSemua').checked;
+  const groups = [
+    ['tenaga', 'Tenaga kerja'],
+    ['bahan', 'Bahan'],
+    ['alat', 'Alat'],
+  ];
+  let hidden = 0;
+  for (const [jen, lab] of groups) {
+    const list = P.rows.filter(h => h.jenis === jen);
+    const vis = list.filter(h => showAll || h.need > 0);
+    hidden += list.length - vis.length;
+    if (!vis.length) continue;
+    box.append(el('tr', { className: 'grp' }, el('th', { colSpan: 5, textContent: lab })));
+    for (const h of vis) box.append(hargaRow(h));
+  }
+  box.append(el('tr', { className: 'grp' }, el('th', { colSpan: 5, textContent: 'Lain-lain' })));
+  box.append(hargaRow({ sk: 'ls', disp: 'Pengukuran dan pembersihan lokasi (lump sum)', sat: 'ls', need: 1, ppnDef: null }));
+  $('hargaInfo').textContent = hidden
+    ? hidden + ' komponen tidak dipakai dengan pilihan saat ini (centang "tampilkan semua" untuk melihat).'
+    : '';
+}
+function hargaRow(h) {
+  const id = 'hg_' + h.sk.replace(/[^a-z0-9]/gi, '_');
+  const inp = el('input', { type: 'text', inputMode: 'numeric', id, autocomplete: 'off', placeholder: 'isi harga' });
+  inp.value = HARGA[h.sk] != null ? fmt(HARGA[h.sk], HARGA[h.sk] % 1 ? 2 : 0) : '';
+  inp.setAttribute('aria-label', 'Harga ' + h.disp + ' per ' + h.sat);
+  inp.addEventListener('input', () => {
+    const n = parseRupiah(inp.value);
+    if (inp.value.trim() === '') delete HARGA[h.sk];
+    else if (!isNaN(n)) HARGA[h.sk] = n;
+    store.set('rab_harga', HARGA);
+    schedule(false);
+  });
+  inp.addEventListener('blur', () => {
+    if (HARGA[h.sk] != null) inp.value = fmt(HARGA[h.sk], HARGA[h.sk] % 1 ? 2 : 0);
+  });
+  let ppnCell = el('td', { className: 'c' }, '-');
+  if (h.ppnDef) {
+    const cb = el('input', { type: 'checkbox' });
+    cb.checked = (PPN[h.sk] || h.ppnDef) === 'Ya';
+    cb.setAttribute('aria-label', 'Kena PPN: ' + h.disp);
+    cb.addEventListener('change', () => {
+      const v = cb.checked ? 'Ya' : 'Tidak';
+      if (v === h.ppnDef) delete PPN[h.sk];
+      else PPN[h.sk] = v;
+      store.set('rab_ppn', PPN);
+      schedule(false);
+    });
+    ppnCell = el('td', { className: 'c' }, cb);
+  }
+  const lab = el('label', { htmlFor: id, textContent: h.disp });
+  return el('tr', { className: HARGA[h.sk] == null ? 'kosong' : '' }, [
+    el('td', {}, lab),
+    el('td', { className: 'c', textContent: h.sat }),
+    el('td', { className: 'n', textContent: fmtMax(h.need, 3) }),
+    el('td', {}, inp),
+    ppnCell,
+  ]);
+}
+
+// ---------- ringkasan ----------
+function renderRingkasan(P) {
+  const { X, ev } = P;
+  const M = X.META;
+  const box = $('ringkasan');
+  box.innerHTML = '';
+  const isErr = ENGINE.isErr;
+  // cek spesifikasi
+  const ul = el('ul', { className: 'cek' });
+  for (const c of M.checks) {
+    const v = ev.get(c.cell);
+    const txt = isErr(v) ? v.code : String(v);
+    const cls = txt === 'OK' ? 'ok' : c.lvl === 'amber' ? 'amb' : 'bad';
+    ul.append(el('li', { className: cls, title: c.note }, [el('span', { className: 'badge', textContent: txt }), ' ' + c.label]));
+  }
+  box.append(el('h3', { textContent: 'Cek spesifikasi' }), ul);
+  // item pekerjaan
+  const lengkap = P.rows.every(h => h.need <= 0 || HARGA[h.sk] != null) && HARGA.ls != null;
+  const kosong = P.rows.filter(h => h.need > 0 && HARGA[h.sk] == null).length + (HARGA.ls == null ? 1 : 0);
+  const tb = el('tbody');
+  for (const it of M.items) {
+    const vol = ev.get(it.vol),
+      j = ev.get(it.jumlah);
+    tb.append(
+      el('tr', {}, [
+        el('td', { textContent: it.nm }),
+        el('td', { className: 'n', textContent: fmtMax(vol, 3) }),
+        el('td', { className: 'c', textContent: it.sat }),
+        el('td', { className: 'n', textContent: lengkap ? fmt(j, 0) : '-' }),
+      ]),
+    );
+  }
+  const tbl = el('table', { className: 'tbl' }, [
+    el(
+      'thead',
+      {},
+      el(
+        'tr',
+        {},
+        ['Uraian pekerjaan', 'Volume', 'Sat.', 'Jumlah (Rp)'].map(t => el('th', { textContent: t })),
+      ),
+    ),
+    tb,
+  ]);
+  box.append(el('h3', { textContent: 'Volume pekerjaan' }), el('div', { className: 'scroll' }, tbl));
+  // total
+  box.append(el('h3', { textContent: 'Perkiraan biaya' }));
+  if (!lengkap) {
+    box.append(
+      el('p', { className: 'warn', textContent: kosong + ' harga satuan belum diisi. Isi di bagian 4 agar total biaya dapat dihitung.' }),
+    );
+    return;
+  }
+  const g = a => {
+    const v = ev.get(a);
+    return typeof v === 'number' ? v : NaN;
+  };
+  const dl = el('dl', { className: 'tot' });
+  const add = (k, v, strong) => {
+    dl.append(el('dt', { textContent: k }), el('dd', { className: strong ? 'strong' : '', textContent: rp(v) }));
+  };
+  add('Jumlah harga (termasuk pajak)', g(M.jumlah));
+  add('di dalamnya PPN', g(M.ppn));
+  add('K3', g(M.k3));
+  add('Jumlah biaya', g(M.biaya));
+  add('Dibulatkan', g(M.total), true);
+  box.append(dl);
+  const pagu = parseRupiah(P.data[PAGU]);
+  const tot = g(M.total);
+  if (pagu > 0 && isFinite(tot)) {
+    const sisa = pagu - tot;
+    box.append(
+      el('p', {
+        className: sisa < 0 ? 'warn' : 'okmsg',
+        textContent:
+          sisa < 0 ? 'Melebihi pagu ' + rp(pagu) + ' sebesar ' + rp(-sisa) + '.' : 'Di bawah pagu ' + rp(pagu) + '. Sisa ' + rp(sisa) + '.',
+      }),
+    );
+  }
+}
+
+// ---------- pembaruan ----------
+let timer = null,
+  structural = true;
+function schedule(struct = true) {
+  structural = structural || struct;
+  clearTimeout(timer);
+  timer = setTimeout(refresh, 350);
+}
+function refresh() {
+  if (!ENGINE) return;
+  const kind = $('jenis').value;
+  const st = $('ringStatus');
   try {
-    await new Promise(r => setTimeout(r, 30)); const { spec, vals, data } = collect(kind);
-    const images = makeImages(kind, spec, vals, cc, browserPng); const X = build(spec, { AH: AHm, pages: PAGES, logo: LOGO, test: false, images });
-    const ws = X.ws.mdp; DATA.forEach((t, i) => { const cell = ws.getCell('B' + (4 + i)); const v = data[i]; if (v !== undefined && v !== '') cell.value = i === 2 ? (parseFloat(String(v).replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.')) || null) : v; });
-    const buf = await X.wb.xlsx.writeBuffer(); const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = 'RAB_' + FILE[kind] + '.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
-    st.textContent = 'Selesai. File RAB_' + FILE[kind] + '.xlsx sudah diunduh. Isi harga survey di sheet Harga Satuan.';
-  } catch (e) { st.className = 'status err'; st.textContent = 'Gagal: ' + e.message; console.error(e); } finally { $('btnBuat').disabled = false; }
+    const P = prepare(kind, false);
+    if (P.errors) {
+      st.className = 'status err';
+      st.textContent = 'Perbaiki isian: ' + P.errors.join(', ') + '.';
+      return;
+    }
+    st.textContent = '';
+    st.className = 'status';
+    fillNeed(P);
+    // perubahan harga saja: jangan gambar ulang tabel harga agar kursor tidak hilang
+    if (structural || !CURRENT || CURRENT.kind !== kind) renderHarga(P);
+    else
+      document.querySelectorAll('#hargaBody tr').forEach(tr => {
+        const i = tr.querySelector('input[type=text]');
+        if (i) tr.classList.toggle('kosong', i.value.trim() === '');
+      });
+    renderRingkasan(P);
+    P.kind = kind;
+    CURRENT = P;
+    structural = false;
+  } catch (e) {
+    st.className = 'status err';
+    st.textContent = 'Ringkasan gagal dihitung: ' + e.message;
+    console.error(e);
+  }
+}
+
+// ---------- ekspor / impor harga (CSV, dibuka di Excel) ----------
+function eksporHarga() {
+  const lines = ['jenis;uraian;harga'];
+  for (const [k, v] of Object.entries(HARGA)) {
+    const [jen, ...rest] = k.split('|');
+    lines.push(
+      [k === 'ls' ? 'lain' : jen, k === 'ls' ? 'Pengukuran dan pembersihan lokasi' : rest.join('|'), String(v).replace('.', ',')]
+        .map(x => '"' + String(x).replace(/"/g, '""') + '"')
+        .join(';'),
+    );
+  }
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: 'harga_satuan_rab_desa.csv' });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function imporHarga(file) {
+  const rd = new FileReader();
+  rd.onload = () => {
+    const rows = String(rd.result).replace(/^﻿/, '').split(/\r?\n/).slice(1);
+    let n = 0;
+    for (const line of rows) {
+      const cols = [];
+      let cur = '',
+        q = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (q) {
+          if (ch === '"') {
+            if (line[i + 1] === '"') {
+              cur += '"';
+              i++;
+            } else q = false;
+          } else cur += ch;
+        } else if (ch === '"') q = true;
+        else if (ch === ';' || (ch === ',' && !line.includes(';'))) {
+          cols.push(cur);
+          cur = '';
+        } else cur += ch;
+      }
+      cols.push(cur);
+      if (cols.length < 3) continue;
+      const harga = parseRupiah(cols[2]);
+      if (isNaN(harga)) continue;
+      const key = cols[0] === 'lain' ? 'ls' : cols[0].toLowerCase() + '|' + cols[1].toLowerCase().replace(/\s+/g, ' ').trim();
+      HARGA[key] = harga;
+      n++;
+    }
+    store.set('rab_harga', HARGA);
+    $('hargaInfo').textContent = n + ' harga diimpor.';
+    schedule(true);
+  };
+  rd.readAsText(file);
+}
+
+// ---------- unduh ----------
+async function buat() {
+  const kind = $('jenis').value;
+  const st = $('status');
+  st.className = 'status';
+  st.textContent = 'Menyusun file Excel...';
+  $('btnBuat').disabled = true;
+  try {
+    await new Promise(r => setTimeout(r, 30));
+    const P = prepare(kind, true);
+    if (P.errors) throw new Error('Isian berikut harus berupa angka: ' + P.errors.join(', ') + '.');
+    const buf = await P.X.wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = el('a', { href: url, download: 'RAB_' + FILE[kind] + '.xlsx' });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    fillNeed(P);
+    const kosong = P.rows.filter(h => h.need > 0 && HARGA[h.sk] == null).length + (HARGA.ls == null ? 1 : 0);
+    st.textContent =
+      'Selesai. File RAB_' +
+      FILE[kind] +
+      '.xlsx sudah diunduh.' +
+      (kosong ? ' Masih ada harga kosong: lengkapi di sheet Harga Satuan.' : '');
+  } catch (e) {
+    st.className = 'status err';
+    st.textContent = 'Gagal: ' + e.message;
+    console.error(e);
+  } finally {
+    $('btnBuat').disabled = !ENGINE;
+  }
+}
+
+// ---------- mulai ----------
+function loadEngine() {
+  return new Promise((res, rej) => {
+    if (window.RABEngine) return res(window.RABEngine);
+    window.addEventListener('rab-engine-ready', () => res(window.RABEngine), { once: true });
+    if (!document.querySelector('script[data-engine]')) {
+      const s = el('script', { src: 'engine.js' });
+      s.dataset.engine = '1';
+      s.onerror = () => rej(new Error('engine.js tidak dapat dimuat'));
+      document.body.append(s);
+    }
+  });
 }
 async function start() {
-  if (typeof window !== 'undefined') { if (window.__started) return; window.__started = true; }
-  const d = await (await fetch('data.json')).json(); AHm = d.ahsp; PAGES = d.pages; LOGO = d.logo;
-  const sel = $('jenis'); Object.keys(NAMA).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = NAMA[k]; sel.appendChild(o); });
-  const show = () => { const k = sel.value; renderData(k); renderInputs(k); $('jenisInfo').textContent = 'Isian di bawah mengikuti jenis pekerjaan yang dipilih.'; };
-  sel.addEventListener('change', show); $('btnBuat').addEventListener('click', buat); show(); window.__ready = true;
+  if (window.__started) return;
+  window.__started = true;
+  const d = await (await fetch('data.json')).json();
+  AHm = d.ahsp;
+  PAGES = d.pages;
+  LOGO = d.logo;
+  const sel = $('jenis');
+  Object.keys(NAMA).forEach(k => sel.append(el('option', { value: k, textContent: NAMA[k] })));
+  const saved = store.get('rab_data', {});
+  if (saved.kind && NAMA[saved.kind]) sel.value = saved.kind;
+  const show = () => {
+    renderData(sel.value);
+    renderInputs(sel.value);
+    CURRENT = null;
+    schedule(true);
+  };
+  sel.addEventListener('change', show);
+  $('btnBuat').addEventListener('click', buat);
+  $('hargaSemua').addEventListener('change', () => schedule(true));
+  $('btnEkspor').addEventListener('click', eksporHarga);
+  $('fileImpor').addEventListener('change', e => {
+    if (e.target.files[0]) imporHarga(e.target.files[0]);
+    e.target.value = '';
+  });
+  show();
+  $('status').textContent = 'Memuat mesin Excel...';
+  $('btnBuat').disabled = true;
+  ENGINE = await loadEngine();
+  $('status').textContent = '';
+  $('btnBuat').disabled = false;
+  window.__ready = true;
+  refresh();
 }
-if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => { start().catch(e => { $('status').className = 'status err'; $('status').textContent = 'Gagal memuat data: ' + e.message; }); });
-module.exports = { start };
+if (typeof document !== 'undefined')
+  document.addEventListener('DOMContentLoaded', () => {
+    start().catch(e => {
+      $('status').className = 'status err';
+      $('status').textContent = 'Gagal memuat: ' + e.message;
+    });
+  });
+module.exports = { start, parseNum, parseRupiah };
