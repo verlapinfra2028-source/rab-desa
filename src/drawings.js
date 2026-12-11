@@ -70,6 +70,7 @@ R.drainase = {
     S.dimH(-h - bdb + bda + 0.0 + (bdb - bda), h + bdb - bda, top + 0.25, L('lub') + ' (dasar)');
     S.dimH(h + bdb - bda, h + bdb, top + 0.08, L('bda'));
     S.dimH(h, h + pb, -0.15, L('pb'));
+    S.dimH(h, h + bdb, tp + 0.14, L('bdb'));
     S.dimV(h + pb + ul + 0.3, tp, top, L('td'));
     S.dimV(h + pb + ul + 0.3, 0, tp, L('tp'));
     S.dimV(h + pb + ul + 0.8, 0, gal, L('gal'));

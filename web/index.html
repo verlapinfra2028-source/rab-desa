@@ -17,7 +17,15 @@
   <section class="card">
     <h2>3. Ukuran dan pilihan</h2>
     <p class="hint">Isian dibagi per bagian pekerjaan. Bagian yang diawali pilihan <em>Ya / Tidak</em> hanya menampilkan isian lanjutannya bila dipilih <em>Ya</em>. Kotak berlabel <em>otomatis</em> boleh dikosongkan. Angka boleh ditulis 1.250 atau 0,25.</p>
-    <div id="formInput"></div>
+    <div class="split">
+      <div id="ilus" class="ilus" hidden>
+        <p class="hint">Gambar di bawah menunjukkan arti huruf pada kotak isian (misalnya <b class="kode">Td</b>). Gambar ikut berubah saat angka diubah.</p>
+        <div id="ilusTab" class="tabs" role="group" aria-label="Pilih gambar"></div>
+        <img id="ilusImg" alt="" title="Klik untuk memperbesar" />
+        <p class="hint">Klik gambar untuk memperbesar.</p>
+      </div>
+      <div id="formInput"></div>
+    </div>
     <div class="row"><button type="button" id="btnReset" class="sec">Kembalikan ukuran ke bawaan</button></div>
   </section>
   <section class="card">
@@ -36,6 +44,7 @@
   <section class="card"><button id="btnBuat" class="primary">Buat file Excel</button><p id="status" class="status" aria-live="polite"></p>
   <p class="hint">Angka di ringkasan dihitung dari rumus yang sama dengan file Excel. Gambar dibuat dari ukuran yang Anda isi di sini.</p></section>
 </main>
+  <dialog id="ilusDlg" class="dlg"><button type="button" id="ilusTutup" class="sec">Tutup</button><img id="ilusBig" alt="" /></dialog>
 <div id="bar" role="region" aria-label="Ringkasan harga dan total">
   <div class="barinfo"><strong id="barTotal">Total -</strong><span id="barHarga">Memuat...</span><span class="prog" aria-hidden="true"><i id="barFill"></i></span></div>
   <button id="btnBar" class="primary" type="button">Buat Excel</button>
