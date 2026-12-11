@@ -80,3 +80,10 @@ body{padding-bottom:84px}
 .ilus img{cursor:zoom-in}
 .dlg{width:min(96vw,1100px);border:1px solid var(--line);border-radius:10px;padding:10px}.dlg img{width:100%;height:auto;display:block;margin-top:8px}
 @media(min-width:1000px){.split{grid-template-columns:minmax(0,1fr) 520px}}
+
+.petabar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.petabar button{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--pri);font-size:.9rem;cursor:pointer}
+.petabar button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.peta{height:360px;border:1px solid var(--line);border-radius:8px}
+.petaprev{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+.pinw{background:none;border:0}.pin{width:30px;height:30px;border-radius:50%;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 1px 4px #0006}.pin.a{background:#1f4e78}.pin.b{background:#b30000}
