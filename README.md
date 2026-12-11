@@ -20,6 +20,8 @@ Seluruh perhitungan berjalan di browser pengguna. Tidak ada server dan tidak ada
 - **Ringkasan sebelum unduh**: hasil cek spesifikasi, volume tiap item, dan perkiraan total (dibandingkan dengan pagu). Angka dihitung oleh `src/evaluate.js` dari rumus yang sama dengan file Excel, sehingga selalu sama dengan hasil di Excel.
 - **Angka format Indonesia**: `1.250` dibaca 1250, `0,25` dibaca 0,25, `1.250,5` dibaca 1250,5. Bila memakai titik, halaman menampilkan cara angka itu dibaca.
 - **Pembulatan total**: Ribuan ke bawah (bawaan), Ratusan ke bawah, atau Tanpa pembulatan. Bisa diubah di halaman atau di sheet Master Data Pekerjaan.
+- **Isian dikelompokkan**: ukuran dibagi per bagian pekerjaan (Dinding, Pondasi, Pipa PVC, Urugan, dan seterusnya) dan diberi nomor. Isian lanjutan (misalnya jarak pipa) hanya tampil bila sakelar Ya/Tidak-nya Ya. Pengelompokan ada di `src/layout.js`; `npm test` memastikan tidak ada isian yang terlewat.
+- **Bilah bawah**: selalu menampilkan jumlah harga yang sudah terisi dan total sementara, plus tombol Buat Excel. Total sementara menghitung harga kosong sebagai Rp 0.
 - **Cepat dibuka**: `app.js` (formulir, ±100 KB) tampil dulu; `engine.js` (mesin Excel, ±1 MB) dimuat sesudahnya.
 
 ## Struktur
@@ -29,6 +31,7 @@ Seluruh perhitungan berjalan di browser pengguna. Tidak ada server dan tidak ada
 | `docs/` | Aplikasi jadi (halaman web) yang diterbitkan GitHub Pages |
 | `web/` | Kode halaman web: `main.js` (formulir, harga, ringkasan), `engine-entry.js` (bundel mesin) |
 | `src/engine.js`, `core.js`, `core2.js`, `out.js`, `gambar.js` | Mesin pembuat Excel (`core.js`: sampul, master data, koefisien; `core2.js`: harga satuan, backup volume; `out.js`: AHSP, RAB, swakelola, rekap) |
+| `src/layout.js` | Pengelompokan isian formulir dan aturan tampil per jenis pekerjaan |
 | `src/names.js` | Nama sheet dan normalisasi nama komponen (tanpa ExcelJS) |
 | `src/evaluate.js` | Penghitung rumus Excel untuk ringkasan di halaman web |
 | `src/specs/*.js` | Spesifikasi tiap jenis pekerjaan (isian, rumus volume, pilihan AHSP) |
@@ -36,7 +39,7 @@ Seluruh perhitungan berjalan di browser pengguna. Tidak ada server dan tidak ada
 | `data/` | Data koefisien AHSP yang dipakai, indeks halaman PDF, logo |
 | `build_web.js` | Membuat ulang folder `docs/` |
 | `run.js` | Membuat contoh file Excel dari terminal (untuk uji) |
-| `web_test.js`, `test_all.js` | Uji ujung-ke-ujung halaman web (`npm test` menguji ketujuh jenis) |
+| `web_test.js`, `test_all.js`, `test_layout.js` | Uji ujung-ke-ujung halaman web (`npm test` menguji ketujuh jenis) |
 | `test_font.js` | Mencari font untuk gambar saat uji di Node (atur `FONT_PATH` bila perlu) |
 
 ## Mengubah atau menambah jenis pekerjaan
