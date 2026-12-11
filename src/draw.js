@@ -129,6 +129,7 @@ class Scene {
     g.setLineDash([]);
   }
   text(x, y, s, o = {}) {
+    if (Scene.sink) Scene.sink.add(String(s));
     const g = this.g;
     g.font = (o.bold ? 'bold ' : '') + (o.size || 12) + 'px sans-serif';
     g.textAlign = o.align || 'center';

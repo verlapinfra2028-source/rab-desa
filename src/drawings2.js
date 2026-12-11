@@ -378,6 +378,7 @@ R.tpt = {
     }
     S.dimH(-bda, 0, h1 + 0.12, L('bda'));
     S.dimH(-pb, 0, -0.14, L('pb'));
+    if (bdb > bda + 0.01) S.dimH(-bdb, 0, tp + 0.14, L('bdb'));
     S.dimV(lur + 0.3, tp, h1, L('td'));
     S.dimV(lur + 0.3, 0, tp, L('tp'));
     S.dimV(lur + 0.8, 0, gal, L('gal'));

@@ -166,6 +166,71 @@ function makeField(i, saved) {
   return f;
 }
 let CUR_LAYOUT = null;
+// ---------- ilustrasi di atas formulir ukuran ----------
+let ILUS = { tab: 0, info: [], urls: [], sig: '' };
+function updateIlus(kind) {
+  try {
+    const { spec, vals, errors } = collect(kind);
+    if (errors.length) return;
+    const sig = kind + JSON.stringify(vals);
+    if (sig === ILUS.sig) return;
+    const cc = (w, h) => el('canvas', { width: w, height: h });
+    const im = ENGINE.makeImages(kind, spec, vals, cc, ENGINE.browserPng);
+    ILUS.sig = sig;
+    ILUS.info = im.notasiInfo || [];
+    ILUS.urls = (im.notasi || []).map(x => 'data:image/png;base64,' + x.base64);
+    ILUS.n = Object.fromEntries(spec.inputs.filter(i => i.n).map(i => [i.k, i.n]));
+    if (ILUS.tab >= ILUS.urls.length) ILUS.tab = 0;
+    tampilIlus();
+    // kode huruf di label isian, hanya bila huruf itu memang ada di salah satu gambar
+    document.querySelectorAll('#formInput [data-fk]').forEach(f => {
+      const n = ILUS.n[f.dataset.fk];
+      const ada = n && ILUS.info.findIndex(x => x.kode.includes(n)) >= 0;
+      f.dataset.n = ada ? n : '';
+      const lab = f.querySelector('label');
+      let b = lab.querySelector('.kode');
+      if (ada) {
+        if (!b) lab.append((b = el('b', { className: 'kode' })));
+        b.textContent = n;
+        b.title = 'Huruf ini tertulis di gambar';
+      } else if (b) b.remove();
+    });
+  } catch (e) {
+    console.error('ilustrasi', e);
+  }
+}
+function tampilIlus() {
+  const box = $('ilus');
+  if (!ILUS.urls.length) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  const tabs = $('ilusTab');
+  tabs.innerHTML = '';
+  ILUS.info.forEach((x, i) => {
+    const b = el('button', { type: 'button', textContent: x.judul, className: i === ILUS.tab ? 'on' : '' });
+    b.setAttribute('aria-pressed', i === ILUS.tab ? 'true' : 'false');
+    b.addEventListener('click', () => {
+      ILUS.tab = i;
+      tampilIlus();
+    });
+    tabs.append(b);
+  });
+  $('ilusImg').src = ILUS.urls[ILUS.tab];
+  $('ilusImg').alt = 'Gambar ' + ILUS.info[ILUS.tab].judul + ' dengan huruf notasi ukuran';
+}
+function ilusFokus(e) {
+  const f = e.target.closest && e.target.closest('[data-fk]');
+  if (!f || !f.dataset.n || !ILUS.info.length) return;
+  const n = f.dataset.n;
+  if (ILUS.info[ILUS.tab] && ILUS.info[ILUS.tab].kode.includes(n)) return;
+  const i = ILUS.info.findIndex(x => x.kode.includes(n));
+  if (i >= 0) {
+    ILUS.tab = i;
+    tampilIlus();
+  }
+}
 // tampilkan atau sembunyikan isian sesuai sakelarnya; kelompok yang kosong ikut disembunyikan
 function applyVis(L) {
   if (!L) return;
@@ -594,6 +659,7 @@ function refresh() {
     P.kind = kind;
     CURRENT = P;
     structural = false;
+    updateIlus(kind);
   } catch (e) {
     st.className = 'status err';
     st.textContent = 'Ringkasan gagal dihitung: ' + e.message;
@@ -731,6 +797,12 @@ async function start() {
     schedule(true);
   };
   sel.addEventListener('change', show);
+  $('formInput').addEventListener('focusin', ilusFokus);
+  $('ilusImg').addEventListener('click', () => {
+    $('ilusBig').src = $('ilusImg').src;
+    $('ilusDlg').showModal();
+  });
+  $('ilusTutup').addEventListener('click', () => $('ilusDlg').close());
   $('btnBuat').addEventListener('click', buat);
   $('btnBar').addEventListener('click', buat);
   $('btnReset').addEventListener('click', () => {
